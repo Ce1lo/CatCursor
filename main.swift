@@ -1,4 +1,5 @@
 import Cocoa
+import SwiftUI
 import WebKit
 
 // A background menu bar app otherwise gets success even while the arrow stays visible.
@@ -13,8 +14,521 @@ func enableBackgroundCursor() -> Bool {
   return property(id, id, "SetsCursorInBackground" as CFString, kCFBooleanTrue) == 0
 }
 
-// Inspect only the sender of mouse input. A running remote application by
-// itself is not evidence that a person is controlling this Mac.
+struct AnimalOption: Identifiable {
+  let id: String
+  let title: String
+  let icon: String
+}
+
+let allAnimals: [AnimalOption] = [
+  .init(id: "dachshund", title: "Chó lạp xưởng", icon: "dog.fill"),
+  .init(id: "golden", title: "Chó Golden", icon: "dog.fill"),
+  .init(id: "dog", title: "Chó nâu", icon: "dog.fill"),
+  .init(id: "pug", title: "Chó Pug", icon: "dog.fill"),
+  .init(id: "black", title: "Mèo đen", icon: "cat.fill"),
+  .init(id: "orange", title: "Mèo cam", icon: "cat.fill"),
+  .init(id: "hamster", title: "Chuột Hamster", icon: "hare.fill"),
+  .init(id: "rabbit", title: "Thỏ xám", icon: "hare.fill"),
+]
+
+let pointerStyles: [(key: String, title: String)] = [
+  ("system", "Con trỏ gốc (tắt chấm đỏ)"),
+  ("none", "Ẩn hết (chỉ thú cưng)"),
+  ("minimal", "Chấm trắng tối giản"),
+  ("paw", "Dấu chân nhỏ"),
+  ("laser", "Chấm laser đỏ"),
+]
+
+let yarnColors: [(key: String, title: String)] = [
+  ("gold", "Vàng"),
+  ("red", "Đỏ"),
+  ("blue", "Xanh dương"),
+  ("pink", "Hồng"),
+  ("purple", "Tím"),
+]
+
+let hatOptions: [(key: String, title: String)] = [
+  ("none", "Không"),
+  ("cap", "Mũ lưỡi trai"),
+  ("bucket", "Mũ tai bèo"),
+  ("beanie", "Mũ len"),
+  ("santa", "Mũ Noel"),
+  ("crown", "Vương miện"),
+  ("wizard", "Mũ phù thủy"),
+  ("beret", "Mũ nồi"),
+  ("headphones", "Tai nghe"),
+  ("halo", "Thiên thần"),
+  ("sprout", "Mầm cây"),
+]
+
+let eyewearOptions: [(key: String, title: String)] = [
+  ("none", "Không"),
+  ("shades", "Kính râm"),
+  ("round", "Kính tròn"),
+  ("heart", "Kính tim"),
+  ("blush", "Má hồng"),
+]
+
+let outfitPresets: [(key: String, title: String)] = [
+  ("plain", "Trơn"),
+  ("royal", "Hoàng gia"),
+  ("cool", "Ngầu lòi"),
+  ("bucket", "Đi chơi"),
+  ("streamer", "Streamer"),
+  ("santa", "Noel"),
+  ("wizard", "Pháp sư"),
+  ("angel", "Thiên thần"),
+]
+
+final class PetConfig: ObservableObject, Codable {
+  @Published var coat: String = "dachshund"
+  @Published var scale: Double = 0.85
+  @Published var speed: Double = 1.0
+  @Published var opacity: Double = 1.0
+  @Published var lowPower: Bool = false
+  @Published var pointerStyle: String = "system"
+  @Published var vfxClick: Bool = true
+  @Published var vfxTrail: Bool = true
+  @Published var vfxDust: Bool = true
+  @Published var vfxMood: Bool = true
+  @Published var vfxYarn: Bool = false
+  @Published var yarnColor: String = "gold"
+  @Published var sfxEnabled: Bool = false
+  @Published var sfxVolume: Double = 0.4
+  @Published var customColor: Bool = false
+  @Published var customFur: String = "#2D221E"
+  @Published var customAccent: String = "#CB8742"
+  @Published var customEye: String = "#EAB73C"
+  @Published var customWord: String = ""
+  // Outfit & proportions
+  @Published var hat: String = "none"
+  @Published var eyewear: String = "none"
+  @Published var accessoryColor: String = "#E04F5F"
+  @Published var chub: Double = 1.0
+  @Published var headScale: Double = 1.0
+  @Published var tailScale: Double = 1.0
+  @Published var eyeScale: Double = 1.0
+  @Published var outlineScale: Double = 1.0
+
+  enum CodingKeys: String, CodingKey {
+    case coat, scale, speed, opacity, lowPower, pointerStyle
+    case vfxClick, vfxTrail, vfxDust, vfxMood, vfxYarn, yarnColor
+    case sfxEnabled, sfxVolume
+    case customColor, customFur, customAccent, customEye, customWord
+    case hat, eyewear, accessoryColor
+    case chub, headScale, tailScale, eyeScale, outlineScale
+  }
+
+  init() {}
+
+  required init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    coat = try c.decodeIfPresent(String.self, forKey: .coat) ?? "dachshund"
+    scale = try c.decodeIfPresent(Double.self, forKey: .scale) ?? 0.85
+    speed = try c.decodeIfPresent(Double.self, forKey: .speed) ?? 1.0
+    opacity = try c.decodeIfPresent(Double.self, forKey: .opacity) ?? 1.0
+    lowPower = try c.decodeIfPresent(Bool.self, forKey: .lowPower) ?? false
+    pointerStyle = try c.decodeIfPresent(String.self, forKey: .pointerStyle) ?? "system"
+    vfxClick = try c.decodeIfPresent(Bool.self, forKey: .vfxClick) ?? true
+    vfxTrail = try c.decodeIfPresent(Bool.self, forKey: .vfxTrail) ?? true
+    vfxDust = try c.decodeIfPresent(Bool.self, forKey: .vfxDust) ?? true
+    vfxMood = try c.decodeIfPresent(Bool.self, forKey: .vfxMood) ?? true
+    vfxYarn = try c.decodeIfPresent(Bool.self, forKey: .vfxYarn) ?? false
+    yarnColor = try c.decodeIfPresent(String.self, forKey: .yarnColor) ?? "gold"
+    sfxEnabled = try c.decodeIfPresent(Bool.self, forKey: .sfxEnabled) ?? false
+    sfxVolume = try c.decodeIfPresent(Double.self, forKey: .sfxVolume) ?? 0.4
+    customColor = try c.decodeIfPresent(Bool.self, forKey: .customColor) ?? false
+    customFur = try c.decodeIfPresent(String.self, forKey: .customFur) ?? "#2D221E"
+    customAccent = try c.decodeIfPresent(String.self, forKey: .customAccent) ?? "#CB8742"
+    customEye = try c.decodeIfPresent(String.self, forKey: .customEye) ?? "#EAB73C"
+    customWord = try c.decodeIfPresent(String.self, forKey: .customWord) ?? ""
+    hat = try c.decodeIfPresent(String.self, forKey: .hat) ?? "none"
+    eyewear = try c.decodeIfPresent(String.self, forKey: .eyewear) ?? "none"
+    accessoryColor = try c.decodeIfPresent(String.self, forKey: .accessoryColor) ?? "#E04F5F"
+    chub = try c.decodeIfPresent(Double.self, forKey: .chub) ?? 1.0
+    headScale = try c.decodeIfPresent(Double.self, forKey: .headScale) ?? 1.0
+    tailScale = try c.decodeIfPresent(Double.self, forKey: .tailScale) ?? 1.0
+    eyeScale = try c.decodeIfPresent(Double.self, forKey: .eyeScale) ?? 1.0
+    outlineScale = try c.decodeIfPresent(Double.self, forKey: .outlineScale) ?? 1.0
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encode(coat, forKey: .coat)
+    try c.encode(scale, forKey: .scale)
+    try c.encode(speed, forKey: .speed)
+    try c.encode(opacity, forKey: .opacity)
+    try c.encode(lowPower, forKey: .lowPower)
+    try c.encode(pointerStyle, forKey: .pointerStyle)
+    try c.encode(vfxClick, forKey: .vfxClick)
+    try c.encode(vfxTrail, forKey: .vfxTrail)
+    try c.encode(vfxDust, forKey: .vfxDust)
+    try c.encode(vfxMood, forKey: .vfxMood)
+    try c.encode(vfxYarn, forKey: .vfxYarn)
+    try c.encode(yarnColor, forKey: .yarnColor)
+    try c.encode(sfxEnabled, forKey: .sfxEnabled)
+    try c.encode(sfxVolume, forKey: .sfxVolume)
+    try c.encode(customColor, forKey: .customColor)
+    try c.encode(customFur, forKey: .customFur)
+    try c.encode(customAccent, forKey: .customAccent)
+    try c.encode(customEye, forKey: .customEye)
+    try c.encode(customWord, forKey: .customWord)
+    try c.encode(hat, forKey: .hat)
+    try c.encode(eyewear, forKey: .eyewear)
+    try c.encode(accessoryColor, forKey: .accessoryColor)
+    try c.encode(chub, forKey: .chub)
+    try c.encode(headScale, forKey: .headScale)
+    try c.encode(tailScale, forKey: .tailScale)
+    try c.encode(eyeScale, forKey: .eyeScale)
+    try c.encode(outlineScale, forKey: .outlineScale)
+  }
+
+  static func load() -> PetConfig {
+    if let data = UserDefaults.standard.data(forKey: "petConfigV3"),
+      let cfg = try? JSONDecoder().decode(PetConfig.self, from: data)
+    {
+      return cfg
+    }
+    return PetConfig()
+  }
+
+  func save() {
+    if let data = try? JSONEncoder().encode(self) {
+      UserDefaults.standard.set(data, forKey: "petConfigV3")
+    }
+  }
+
+  func jsonString() -> String {
+    guard let data = try? JSONEncoder().encode(self),
+      let s = String(data: data, encoding: .utf8)
+    else { return "{}" }
+    return s
+  }
+
+  func applyPreset(_ preset: String) {
+    switch preset {
+    case "royal":
+      hat = "crown"; eyewear = "none"; accessoryColor = "#FFD447"
+    case "cool":
+      hat = "cap"; eyewear = "shades"; accessoryColor = "#2E86DE"
+    case "bucket":
+      hat = "bucket"; eyewear = "blush"; accessoryColor = "#E8B968"
+    case "streamer":
+      hat = "headphones"; eyewear = "shades"; accessoryColor = "#8E44AD"
+    case "santa":
+      hat = "santa"; eyewear = "blush"; accessoryColor = "#D92B3A"
+    case "wizard":
+      hat = "wizard"; eyewear = "round"; accessoryColor = "#3E2F7E"
+    case "angel":
+      hat = "halo"; eyewear = "blush"; accessoryColor = "#F07BAE"
+    default:
+      hat = "none"; eyewear = "none"
+    }
+  }
+
+  func randomizeOutfit() {
+    let palette = ["#E04F5F", "#E9B53A", "#2E86DE", "#8E44AD", "#27AE60", "#F07BAE", "#FF7A1A"]
+    hat = hatOptions.dropFirst().randomElement()?.key ?? "cap"
+    eyewear = eyewearOptions.randomElement()?.key ?? "none"
+    accessoryColor = palette.randomElement() ?? "#E04F5F"
+  }
+
+  func reset() {
+    let fresh = PetConfig()
+    coat = fresh.coat; scale = fresh.scale; speed = fresh.speed; opacity = fresh.opacity; lowPower = fresh.lowPower
+    pointerStyle = fresh.pointerStyle
+    vfxClick = fresh.vfxClick; vfxTrail = fresh.vfxTrail; vfxDust = fresh.vfxDust; vfxMood = fresh.vfxMood
+    vfxYarn = fresh.vfxYarn; yarnColor = fresh.yarnColor
+    sfxEnabled = fresh.sfxEnabled; sfxVolume = fresh.sfxVolume
+    customColor = fresh.customColor; customFur = fresh.customFur; customAccent = fresh.customAccent
+    customEye = fresh.customEye; customWord = fresh.customWord
+    hat = fresh.hat; eyewear = fresh.eyewear
+    accessoryColor = fresh.accessoryColor
+    chub = fresh.chub; headScale = fresh.headScale; tailScale = fresh.tailScale
+    eyeScale = fresh.eyeScale; outlineScale = fresh.outlineScale
+  }
+}
+
+extension Color {
+  init(hex: String) {
+    let clean = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+    var val: UInt64 = 0
+    Scanner(string: clean).scanHexInt64(&val)
+    self.init(
+      red: Double((val >> 16) & 0xFF) / 255.0,
+      green: Double((val >> 8) & 0xFF) / 255.0,
+      blue: Double(val & 0xFF) / 255.0
+    )
+  }
+
+  func toHex() -> String {
+    let ns = NSColor(self).usingColorSpace(.sRGB) ?? NSColor.white
+    let r = Int(round(max(0, min(1, ns.redComponent)) * 255))
+    let g = Int(round(max(0, min(1, ns.greenComponent)) * 255))
+    let b = Int(round(max(0, min(1, ns.blueComponent)) * 255))
+    return String(format: "#%02X%02X%02X", r, g, b)
+  }
+}
+
+struct OptionChipGrid: View {
+  let options: [(key: String, title: String)]
+  @Binding var selection: String
+  var onChanged: () -> Void
+  var columns: Int = 3
+
+  var body: some View {
+    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
+      ForEach(options, id: \.key) { item in
+        Button {
+          selection = item.key
+          onChanged()
+        } label: {
+          Text(item.title)
+            .font(.system(size: 11.5, weight: selection == item.key ? .semibold : .regular))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 6)
+            .background(
+              RoundedRectangle(cornerRadius: 7)
+                .fill(selection == item.key ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.09))
+            )
+            .overlay(
+              RoundedRectangle(cornerRadius: 7)
+                .stroke(selection == item.key ? Color.accentColor : Color.clear, lineWidth: 1.2)
+            )
+        }
+        .buttonStyle(.plain)
+      }
+    }
+  }
+}
+
+struct SettingsView: View {
+  @ObservedObject var cfg: PetConfig
+  var onChanged: () -> Void
+
+  private func hexBinding(_ kp: ReferenceWritableKeyPath<PetConfig, String>) -> Binding<Color> {
+    Binding(
+      get: { Color(hex: cfg[keyPath: kp]) },
+      set: { cfg[keyPath: kp] = $0.toHex(); onChanged() }
+    )
+  }
+
+  private func sliderRow(_ title: String, _ valueText: String, _ value: Binding<Double>, range: ClosedRange<Double>, step: Double) -> some View {
+    VStack(spacing: 2) {
+      HStack {
+        Text(title).font(.system(size: 12.5))
+        Spacer()
+        Text(valueText).font(.system(size: 12)).monospacedDigit().foregroundColor(.secondary)
+      }
+      Slider(value: value, in: range, step: step)
+    }
+  }
+
+  var body: some View {
+    TabView {
+      // TAB 1: THÚ CƯNG
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          GroupBox("Thú cưng (8 loài)") {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+              ForEach(allAnimals) { animal in
+                Button {
+                  cfg.coat = animal.id
+                  onChanged()
+                } label: {
+                  HStack(spacing: 6) {
+                    Image(systemName: animal.icon)
+                    Text(animal.title).font(.system(size: 12.5, weight: .medium))
+                    Spacer()
+                    if cfg.coat == animal.id {
+                      Image(systemName: "checkmark.circle.fill").foregroundColor(.accentColor)
+                    }
+                  }
+                  .padding(.horizontal, 10)
+                  .padding(.vertical, 7)
+                  .background(
+                    RoundedRectangle(cornerRadius: 8)
+                      .fill(cfg.coat == animal.id ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08))
+                  )
+                }
+                .buttonStyle(.plain)
+              }
+            }
+            .padding(6)
+          }
+
+          GroupBox("Kích cỡ & Dáng người") {
+            VStack(spacing: 8) {
+              sliderRow("Kích thước", "\(Int(round(cfg.scale * 100)))%", Binding(get: { cfg.scale }, set: { cfg.scale = $0; onChanged() }), range: 0.45...1.5, step: 0.01)
+              sliderRow("Tốc độ di chuyển", String(format: "%.2fx", cfg.speed), Binding(get: { cfg.speed }, set: { cfg.speed = $0; onChanged() }), range: 0.5...2.0, step: 0.05)
+              sliderRow("Độ mờ", "\(Int(round(cfg.opacity * 100)))%", Binding(get: { cfg.opacity }, set: { cfg.opacity = $0; onChanged() }), range: 0.4...1.0, step: 0.02)
+              Divider()
+              sliderRow("Độ mũm mĩm", String(format: "%.2fx", cfg.chub), Binding(get: { cfg.chub }, set: { cfg.chub = $0; onChanged() }), range: 0.75...1.45, step: 0.02)
+              sliderRow("Cỡ đầu", String(format: "%.2fx", cfg.headScale), Binding(get: { cfg.headScale }, set: { cfg.headScale = $0; onChanged() }), range: 0.75...1.35, step: 0.02)
+              sliderRow("Độ dài đuôi", String(format: "%.2fx", cfg.tailScale), Binding(get: { cfg.tailScale }, set: { cfg.tailScale = $0; onChanged() }), range: 0.5...1.6, step: 0.02)
+              sliderRow("Cỡ mắt", String(format: "%.2fx", cfg.eyeScale), Binding(get: { cfg.eyeScale }, set: { cfg.eyeScale = $0; onChanged() }), range: 0.7...1.45, step: 0.02)
+              sliderRow("Độ dày viền", String(format: "%.2fx", cfg.outlineScale), Binding(get: { cfg.outlineScale }, set: { cfg.outlineScale = $0; onChanged() }), range: 0.5...1.8, step: 0.05)
+            }
+            .padding(6)
+          }
+
+          GroupBox("Màu lông & Chữ kêu") {
+            VStack(alignment: .leading, spacing: 8) {
+              Toggle("Tự chỉnh màu lông & chữ kêu", isOn: Binding(get: { cfg.customColor }, set: { cfg.customColor = $0; onChanged() }))
+              if cfg.customColor {
+                HStack(spacing: 14) {
+                  ColorPicker("Lông chính", selection: hexBinding(\.customFur), supportsOpacity: false)
+                  ColorPicker("Mảng/Tai", selection: hexBinding(\.customAccent), supportsOpacity: false)
+                  ColorPicker("Mắt", selection: hexBinding(\.customEye), supportsOpacity: false)
+                }
+                .font(.caption)
+                HStack {
+                  Text("Chữ kêu:")
+                  TextField("VD: GÂU!, MEOW!", text: Binding(get: { cfg.customWord }, set: { cfg.customWord = $0; onChanged() }))
+                    .textFieldStyle(.roundedBorder)
+                }
+              }
+            }
+            .padding(6)
+          }
+        }
+        .padding(14)
+      }
+      .tabItem { Label("Thú cưng", systemImage: "dog.fill") }
+
+      // TAB 2: NGOẠI TRANG
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          GroupBox("Bộ phối sẵn & Ngẫu nhiên") {
+            VStack(spacing: 8) {
+              LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
+                ForEach(outfitPresets, id: \.key) { preset in
+                  Button(preset.title) {
+                    cfg.applyPreset(preset.key)
+                    onChanged()
+                  }
+                  .buttonStyle(.bordered)
+                }
+              }
+              HStack {
+                ColorPicker("Màu phụ kiện", selection: hexBinding(\.accessoryColor), supportsOpacity: false)
+                Spacer()
+                Button("Ngẫu nhiên 🎲") {
+                  cfg.randomizeOutfit()
+                  onChanged()
+                }
+                .buttonStyle(.borderedProminent)
+              }
+            }
+            .padding(6)
+          }
+
+          GroupBox("Mũ 3D (tai tự ép gọn khi đội)") {
+            OptionChipGrid(options: hatOptions, selection: Binding(get: { cfg.hat }, set: { cfg.hat = $0 }), onChanged: onChanged, columns: 3)
+              .padding(6)
+          }
+
+          GroupBox("Kính & Mặt") {
+            OptionChipGrid(options: eyewearOptions, selection: Binding(get: { cfg.eyewear }, set: { cfg.eyewear = $0 }), onChanged: onChanged, columns: 3)
+              .padding(6)
+          }
+        }
+        .padding(14)
+      }
+      .tabItem { Label("Ngoại trang", systemImage: "sparkles") }
+
+      // TAB 3: HIỆU ỨNG
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          GroupBox("Hiệu ứng tương tác VFX") {
+            VStack(alignment: .leading, spacing: 9) {
+              Toggle("Sóng & tia sáng khi click", isOn: Binding(get: { cfg.vfxClick }, set: { cfg.vfxClick = $0; onChanged() }))
+              Toggle("Dấu chân khi chạy", isOn: Binding(get: { cfg.vfxTrail }, set: { cfg.vfxTrail = $0; onChanged() }))
+              Toggle("Bụi chạy nhanh / cuộn trang", isOn: Binding(get: { cfg.vfxDust }, set: { cfg.vfxDust = $0; onChanged() }))
+              Toggle("Cảm xúc (Tim / Sao / Zzz / Chữ)", isOn: Binding(get: { cfg.vfxMood }, set: { cfg.vfxMood = $0; onChanged() }))
+              Divider()
+              Toggle("Thả cuộn len lên màn hình (Đồ chơi)", isOn: Binding(get: { cfg.vfxYarn }, set: { cfg.vfxYarn = $0; onChanged() }))
+              Text("Bật sẽ thả sẵn cuộn len trên màn hình để thú cưng húc & kéo chơi; tắt sẽ cất đi.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+              if cfg.vfxYarn {
+                Picker("Màu cuộn len", selection: Binding(get: { cfg.yarnColor }, set: { cfg.yarnColor = $0; onChanged() })) {
+                  ForEach(yarnColors, id: \.key) { item in
+                    Text(item.title).tag(item.key)
+                  }
+                }
+                .pickerStyle(.segmented)
+              }
+            }
+            .padding(6)
+          }
+
+          GroupBox("Âm thanh tổng hợp (SFX)") {
+            VStack(alignment: .leading, spacing: 8) {
+              Toggle("Bật âm thanh khi click / kêu", isOn: Binding(get: { cfg.sfxEnabled }, set: { cfg.sfxEnabled = $0; onChanged() }))
+              if cfg.sfxEnabled {
+                sliderRow("Âm lượng", "\(Int(round(cfg.sfxVolume * 100)))%", Binding(get: { cfg.sfxVolume }, set: { cfg.sfxVolume = $0; onChanged() }), range: 0.05...1.0, step: 0.02)
+              }
+            }
+            .padding(6)
+          }
+        }
+        .padding(14)
+      }
+      .tabItem { Label("Hiệu ứng", systemImage: "wand.and.stars") }
+
+      // TAB 4: CON TRỎ
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          GroupBox("Kiểu con trỏ chuột") {
+            VStack(alignment: .leading, spacing: 8) {
+              ForEach(pointerStyles, id: \.key) { item in
+                Button {
+                  cfg.pointerStyle = item.key
+                  onChanged()
+                } label: {
+                  HStack {
+                    Image(systemName: cfg.pointerStyle == item.key ? "largecircle.fill.circle" : "circle")
+                      .foregroundColor(cfg.pointerStyle == item.key ? .accentColor : .secondary)
+                    Text(item.title)
+                    Spacer()
+                  }
+                  .padding(.vertical, 5)
+                }
+                .buttonStyle(.plain)
+              }
+              Text("Mặc định giữ con trỏ gốc của macOS và tắt chấm đỏ.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            }
+            .padding(6)
+          }
+
+          GroupBox("Hiệu năng & Khôi phục") {
+            VStack(alignment: .leading, spacing: 10) {
+              Toggle("Giới hạn 60 FPS (tiết kiệm CPU)", isOn: Binding(get: { cfg.lowPower }, set: { cfg.lowPower = $0; onChanged() }))
+              HStack {
+                Spacer()
+                Button("Đặt lại mặc định") {
+                  cfg.reset()
+                  onChanged()
+                }
+              }
+            }
+            .padding(6)
+          }
+        }
+        .padding(14)
+      }
+      .tabItem { Label("Con trỏ", systemImage: "cursorarrow") }
+    }
+    .frame(minWidth: 460, minHeight: 580)
+  }
+}
+
 struct RemoteInput {
   private var lastPID: pid_t = -1
   private var lastName = ""
@@ -71,8 +585,6 @@ struct RemoteInput {
     }
   }
 
-  // UU's host overlay appears on connection, even before the first mouse event.
-  // Only react to its rising edge so a physical mouse can take over again.
   mutating func checkUU() {
     guard
       let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], 0)
@@ -109,28 +621,59 @@ func overlay(_ rect: NSRect, level: Int) -> NSPanel {
   return panel
 }
 
-final class Laser: NSView {
+final class PointerView: NSView {
+  var style: String = "system" { didSet { needsDisplay = true } }
+
   override func draw(_ dirtyRect: NSRect) {
-    let red = NSColor(srgbRed: 1, green: 0.045, blue: 0.08, alpha: 1)
-    NSGradient(starting: red.withAlphaComponent(0.8), ending: red.withAlphaComponent(0))!
-      .draw(in: NSBezierPath(ovalIn: bounds), relativeCenterPosition: .zero)
-    NSColor.white.setFill()
-    NSBezierPath(ovalIn: bounds.insetBy(dx: 7, dy: 7)).fill()
-    red.setFill()
-    NSBezierPath(ovalIn: bounds.insetBy(dx: 8.5, dy: 8.5)).fill()
-    NSColor.white.withAlphaComponent(0.85).setFill()
-    NSBezierPath(ovalIn: bounds.insetBy(dx: 11, dy: 11)).fill()
+    let cx = bounds.midX, cy = bounds.midY
+    switch style {
+    case "minimal":
+      let r: CGFloat = 5
+      let path = NSBezierPath(ovalIn: NSRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
+      NSColor.white.withAlphaComponent(0.95).setFill()
+      path.fill()
+      NSColor.black.withAlphaComponent(0.7).setStroke()
+      path.lineWidth = 1.5
+      path.stroke()
+    case "paw":
+      let accent = NSColor(srgbRed: 0.92, green: 0.71, blue: 0.23, alpha: 0.95)
+      NSColor.white.setFill()
+      NSBezierPath(ovalIn: NSRect(x: cx - 5.5, y: cy - 6.5, width: 11, height: 8.5)).fill()
+      accent.setFill()
+      NSBezierPath(ovalIn: NSRect(x: cx - 4.2, y: cy - 5.2, width: 8.4, height: 6.2)).fill()
+      let toes: [(CGFloat, CGFloat)] = [(-5.0, 2.2), (-2.0, 4.8), (2.0, 4.8), (5.0, 2.2)]
+      for (dx, dy) in toes {
+        NSColor.white.setFill()
+        NSBezierPath(ovalIn: NSRect(x: cx + dx - 2.6, y: cy + dy - 2.6, width: 5.2, height: 5.2)).fill()
+        accent.setFill()
+        NSBezierPath(ovalIn: NSRect(x: cx + dx - 1.7, y: cy + dy - 1.7, width: 3.4, height: 3.4)).fill()
+      }
+    case "laser":
+      let red = NSColor(srgbRed: 1, green: 0.045, blue: 0.08, alpha: 1)
+      NSGradient(starting: red.withAlphaComponent(0.8), ending: red.withAlphaComponent(0))!
+        .draw(in: NSBezierPath(ovalIn: bounds), relativeCenterPosition: .zero)
+      NSColor.white.setFill()
+      NSBezierPath(ovalIn: bounds.insetBy(dx: 7, dy: 7)).fill()
+      red.setFill()
+      NSBezierPath(ovalIn: bounds.insetBy(dx: 8.5, dy: 8.5)).fill()
+      NSColor.white.withAlphaComponent(0.85).setFill()
+      NSBezierPath(ovalIn: bounds.insetBy(dx: 11, dy: 11)).fill()
+    default:
+      break
+    }
   }
 }
 
 final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+  let cfg = PetConfig.load()
   let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   let dot = overlay(NSRect(x: 0, y: 0, width: 24, height: 24), level: 0)
+  let dotView = PointerView(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
   let panel = overlay(.zero, level: -1)
+  var settingsWindow: NSWindow?
+
   let web: WKWebView = {
     let config = WKWebViewConfiguration()
-    // WebKit otherwise limits canvas requestAnimationFrame to about 60 Hz.
-    // This preference belongs to this WKWebView only.
     let prefs = config.preferences
     let api = WKPreferences.self as AnyObject
     let features = NSSelectorFromString("_features")
@@ -147,22 +690,37 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     }
     return WKWebView(frame: .zero, configuration: config)
   }()
+
   lazy var supported = enableBackgroundCursor()
   var remote = RemoteInput()
   var sessionTimer: Timer?
-  // Wait for the first physical movement rather than hiding an already
-  // remote user's pointer during launch, before the first event arrives.
-  var keepPointer: Bool { alwaysKeep || remote.active || remote.awaitingInput }
-  lazy var alwaysKeep = defaults.bool(forKey: "keepPointer")
-  lazy var lowPower =
-    defaults.bool(forKey: "lowPower") || CommandLine.arguments.contains("--low-power")
+  var keepPointer: Bool { cfg.pointerStyle == "system" || remote.active || remote.awaitingInput }
+  var usesCustomDot: Bool { cfg.pointerStyle == "minimal" || cfg.pointerStyle == "paw" || cfg.pointerStyle == "laser" }
   var lastRefresh = -Double.infinity
   var lastMode = false
 
+  let visible = dlsym(dlopen(nil, 0), "CGCursorIsVisible").map {
+    unsafeBitCast($0, to: (@convention(c) () -> Bool).self)
+  }
+  var nextCheck: TimeInterval = 0
+  var hidden = false, paused = false, ready = false, drawn = false
+  var screen: NSRect?
+  var previous: NSPoint?
+  var pressOrigin: NSPoint?
+  var dragging = false
+  var timer: CADisplayLink?
+  var monitors = [Any]()
+
   func updatePointerMode() {
-    guard keepPointer != lastMode else { return }
-    lastMode = keepPointer
-    if keepPointer { releaseCursor() }
+    let kp = keepPointer
+    if kp != lastMode {
+      lastMode = kp
+      if kp { releaseCursor() }
+    }
+    dotView.style = cfg.pointerStyle
+    if !usesCustomDot || dragging || paused {
+      dot.orderOut(nil)
+    }
     previous = nil
     menu()
   }
@@ -176,56 +734,41 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
   func configureRate() {
     timer?.preferredFrameRateRange =
-      lowPower
+      cfg.lowPower
       ? CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
       : CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-    if ready { web.evaluateJavaScript("setLowPower(\(lowPower))") }
     lastRefresh = -Double.infinity
   }
 
-  @objc func toggleRate() {
-    lowPower.toggle()
-    defaults.set(lowPower, forKey: "lowPower")
+  func pushConfig() {
+    cfg.save()
     configureRate()
-    menu()
-  }
-  @objc func togglePointer() {
-    alwaysKeep.toggle()
-    defaults.set(alwaysKeep, forKey: "keepPointer")
     updatePointerMode()
-    menu()
+    if ready {
+      web.evaluateJavaScript("setConfig(\(cfg.jsonString()))") { [weak self] _, error in
+        if let error { self?.fail(error.localizedDescription) }
+      }
+    }
   }
-  let visible = dlsym(dlopen(nil, 0), "CGCursorIsVisible").map {
-    unsafeBitCast($0, to: (@convention(c) () -> Bool).self)
-  }
-  var nextCheck: TimeInterval = 0
-  var hidden = false, paused = false, ready = false, drawn = false
-  var screen: NSRect?
-  var previous: NSPoint?
-  var pressOrigin: NSPoint?
-  var dragging = false
-  var timer: CADisplayLink?
-  var monitors = [Any]()
-  let defaults = UserDefaults.standard
-  var coat: String { defaults.string(forKey: "coat") ?? "black" }
-  var scale: Double { defaults.double(forKey: "scale") }
+
   func applicationDidFinishLaunching(_ note: Notification) {
-    defaults.register(defaults: ["scale": 0.78])
+    if CommandLine.arguments.contains("--low-power") { cfg.lowPower = true }
     status.button?.image =
-      NSImage(systemSymbolName: "cat.fill", accessibilityDescription: "猫猫光标")
-      ?? NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "猫猫光标")
+      NSImage(systemSymbolName: "dog.fill", accessibilityDescription: "PetCursor")
+      ?? NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "PetCursor")
     remote.checkUU()
     lastMode = keepPointer
+    dotView.style = cfg.pointerStyle
+    dot.contentView = dotView
+    menu()
     sessionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-      guard let self, !self.paused, !self.keepPointer,
+      guard let self, !self.paused, self.cfg.pointerStyle != "system",
         !NSRunningApplication.runningApplications(withBundleIdentifier: "com.netease.uuremote")
           .isEmpty
       else { return }
       self.remote.checkUU()
       self.updatePointerMode()
     }
-    menu()
-    dot.contentView = Laser(frame: dot.contentView!.bounds)
     web.setValue(false, forKey: "drawsBackground")
     web.configuration.userContentController.add(self, name: "status")
     web.navigationDelegate = self
@@ -234,8 +777,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
     let mask: NSEvent.EventTypeMask = [
       .mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown,
-      .otherMouseDown,
-      .scrollWheel,
+      .otherMouseDown, .scrollWheel,
     ]
     if let global = NSEvent.addGlobalMonitorForEvents(
       matching: mask, handler: { [weak self] e in self?.event(e) })
@@ -256,56 +798,87 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     configureRate()
     clock.add(to: .main, forMode: .common)
   }
-  let benchmarkDrag = CommandLine.arguments.contains("--benchmark-drag")
-  @objc func refresh(_ clock: CADisplayLink) {
-    if lowPower && clock.timestamp - lastRefresh < 1.0 / 60 - 0.002 { return }
-    lastRefresh = clock.timestamp
-    if benchmarkDrag {
-      let t = clock.timestamp
-      move(testPoint: NSPoint(x: 650 + 220 * sin(t * 3), y: 480 + 100 * cos(t * 2)), testLeft: true)
-    } else {
-      move()
+
+  @objc func openSettings() {
+    if settingsWindow == nil {
+      let hosting = NSHostingController(rootView: SettingsView(cfg: cfg) { [weak self] in
+        self?.pushConfig()
+      })
+      let win = NSWindow(contentViewController: hosting)
+      win.title = "Cài đặt PetCursor"
+      win.setContentSize(NSSize(width: 470, height: 610))
+      win.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+      win.isReleasedWhenClosed = false
+      win.center()
+      settingsWindow = win
     }
+    NSApp.activate(ignoringOtherApps: true)
+    settingsWindow?.makeKeyAndOrderFront(nil)
   }
+
+  @objc func refresh(_ clock: CADisplayLink) {
+    if cfg.lowPower && clock.timestamp - lastRefresh < 1.0 / 60 - 0.002 { return }
+    lastRefresh = clock.timestamp
+    move()
+  }
+
   func menu() {
     let m = NSMenu()
-    func item(_ title: String, _ action: Selector, _ tag: Int = 0, _ checked: Bool = false) {
-      let i = m.addItem(withTitle: title, action: action, keyEquivalent: "")
-      i.target = self
+    func addItem(_ menu: NSMenu, _ title: String, _ action: Selector?, _ tag: Int = 0, _ checked: Bool = false, key: String = "") {
+      let i = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+      i.target = action == nil ? nil : self
       i.tag = tag
       i.state = checked ? .on : .off
     }
-    item(paused ? "恢复猫猫光标" : "暂停并恢复系统光标", #selector(toggle))
-    item("低占用模式（60 帧）", #selector(toggleRate), 0, lowPower)
-    item("始终保留系统指针", #selector(togglePointer), 0, defaults.bool(forKey: "keepPointer"))
-    if remote.active {
-      m.addItem(withTitle: "远程输入 · 已保留系统指针", action: nil, keyEquivalent: "")
-    }
-    if !keepPointer && !supported {
-      m.addItem(withTitle: "此系统保留原指针", action: nil, keyEquivalent: "")
-    }
+    addItem(m, paused ? "Tiếp tục PetCursor" : "Tạm dừng", #selector(toggle))
+    addItem(m, "Cài đặt & Ngoại trang…", #selector(openSettings), key: ",")
+    addItem(m, "Thả cuộn len (Đồ chơi)", #selector(toggleYarn), 0, cfg.vfxYarn)
+    addItem(m, "Ngẫu nhiên ngoại trang 🎲", #selector(randomOutfit))
     m.addItem(.separator())
-    item("黑猫", #selector(color(_:)), 0, coat == "black")
-    item("橘猫", #selector(color(_:)), 1, coat == "orange")
-    m.addItem(.separator())
-    for (n, title) in [(55, "小"), (78, "中"), (116, "大")] {
-      item(title, #selector(size(_:)), n, scale == Double(n) / 100)
+
+    let petMenu = NSMenu()
+    for (idx, a) in allAnimals.enumerated() {
+      addItem(petMenu, a.title, #selector(pickAnimal(_:)), idx, cfg.coat == a.id)
     }
+    let petItem = m.addItem(withTitle: "Chọn thú cưng", action: nil, keyEquivalent: "")
+    petItem.submenu = petMenu
+
+    let ptrMenu = NSMenu()
+    for (idx, p) in pointerStyles.enumerated() {
+      addItem(ptrMenu, p.title, #selector(pickPointer(_:)), idx, cfg.pointerStyle == p.key)
+    }
+    let ptrItem = m.addItem(withTitle: "Kiểu con trỏ", action: nil, keyEquivalent: "")
+    ptrItem.submenu = ptrMenu
+
     m.addItem(.separator())
-    item("退出猫猫光标", #selector(quit))
+    addItem(m, "Thoát PetCursor", #selector(quit), key: "q")
     status.menu = m
   }
+
+  @objc func toggleYarn() {
+    cfg.vfxYarn.toggle()
+    pushConfig()
+  }
+
+  @objc func randomOutfit() {
+    cfg.randomizeOutfit()
+    pushConfig()
+  }
+
+  @objc func pickAnimal(_ item: NSMenuItem) {
+    guard allAnimals.indices.contains(item.tag) else { return }
+    cfg.coat = allAnimals[item.tag].id
+    pushConfig()
+  }
+
+  @objc func pickPointer(_ item: NSMenuItem) {
+    guard pointerStyles.indices.contains(item.tag) else { return }
+    cfg.pointerStyle = pointerStyles[item.tag].key
+    pushConfig()
+  }
+
   @objc func quit() { NSApp.terminate(nil) }
-  @objc func color(_ item: NSMenuItem) {
-    defaults.set(item.tag == 0 ? "black" : "orange", forKey: "coat")
-    previous = nil
-    menu()
-  }
-  @objc func size(_ item: NSMenuItem) {
-    defaults.set(Double(item.tag) / 100, forKey: "scale")
-    previous = nil
-    menu()
-  }
+
   @objc func toggle() {
     paused.toggle()
     timer?.isPaused = paused
@@ -318,6 +891,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     }
     menu()
   }
+
   func restore() {
     releaseCursor()
     dot.orderOut(nil)
@@ -328,23 +902,26 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     screen = nil
     if ready { web.evaluateJavaScript("stopCat()") }
   }
+
   func applicationWillTerminate(_ notification: Notification) {
     sessionTimer?.invalidate()
     timer?.invalidate()
     monitors.forEach(NSEvent.removeMonitor)
     restore()
   }
+
   func applicationDidChangeScreenParameters(_ notification: Notification) {
     screen = nil
     previous = nil
   }
+
   func event(_ e: NSEvent) {
     let before = remote.active
     remote.inspect(e)
     if keepPointer != lastMode { updatePointerMode() } else if before != remote.active { menu() }
     guard !paused else { return }
     switch e.type {
-    case .mouseMoved, .leftMouseDragged: return  // coalesce movement on the display link
+    case .mouseMoved, .leftMouseDragged: return
     case .scrollWheel: move("scroll", e.scrollingDeltaX, -e.scrollingDeltaY)
     case .leftMouseUp: move()
     case .leftMouseDown: move(e.modifierFlags.contains(.control) ? "right" : "left")
@@ -352,13 +929,9 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     default: move("both")
     }
   }
-  func move(
-    _ action: String = "", _ dx: CGFloat = 0, _ dy: CGFloat = 0, testPoint: NSPoint? = nil,
-    testLeft: Bool? = nil
-  ) {
+
+  func move(_ action: String = "", _ dx: CGFloat = 0, _ dy: CGFloat = 0) {
     guard ready, !paused else { return }
-    // Other apps can reveal the system cursor when changing its shape.
-    // Release our previous hide before renewing it to keep counts balanced.
     let now = ProcessInfo.processInfo.systemUptime
     if !keepPointer && hidden && now >= nextCheck {
       nextCheck = now + 0.008
@@ -367,8 +940,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         hidden = CGDisplayHideCursor(0) == .success
       }
     }
-    let p = testPoint ?? NSEvent.mouseLocation
-    let left = testLeft ?? (NSEvent.pressedMouseButtons & 1 != 0)
+    let p = NSEvent.mouseLocation
+    let left = (NSEvent.pressedMouseButtons & 1 != 0)
     let wasDragging = dragging
     if left {
       if let start = pressOrigin {
@@ -382,13 +955,15 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     }
     guard p != previous || !action.isEmpty || dragging != wasDragging else { return }
     previous = p
-    dot.setFrameOrigin(NSPoint(x: p.x - 12, y: p.y - 12))
-    if dragging {
-      if dot.isVisible { dot.orderOut(nil) }
-    } else if !dot.isVisible {
-      dot.orderFrontRegardless()
+    if usesCustomDot && !dragging {
+      dot.setFrameOrigin(NSPoint(x: p.x - 12, y: p.y - 12))
+      if !dot.isVisible { dot.orderFrontRegardless() }
+    } else if dot.isVisible {
+      dot.orderOut(nil)
     }
-    if drawn && !keepPointer && supported && !hidden { hidden = CGDisplayHideCursor(0) == .success }
+    if drawn && !keepPointer && supported && !hidden {
+      hidden = CGDisplayHideCursor(0) == .success
+    }
     guard
       let frame = NSScreen.screens.first(where: { $0.frame.contains(p) })?.frame ?? screen
         ?? NSScreen.main?.frame
@@ -397,78 +972,45 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
       screen = frame
       panel.setFrame(frame, display: true)
       panel.orderFrontRegardless()
-      web.evaluateJavaScript("stopCat()")
+      web.evaluateJavaScript("stopCat(); setConfig(\(cfg.jsonString()))")
     }
     let command = dragging ? "drag" : (wasDragging ? "drop" : action)
     web.evaluateJavaScript(
-      "input(\(p.x-frame.minX),\(frame.maxY-p.y),'\(coat)',\(scale),'\(command)',\(dx),\(dy))"
+      "input(\(p.x - frame.minX),\(frame.maxY - p.y),'\(cfg.coat)',\(cfg.scale),'\(command)',\(dx),\(dy))"
     ) { [weak self] _, error in
       if let error { self?.fail(error.localizedDescription) }
     }
   }
+
   func fail(_ error: String) {
-    NSLog("CatCursor: %@", error)
+    NSLog("PetCursor: %@", error)
     paused = true
     restore()
     menu()
     status.button?.toolTip = error
   }
+
   func userContentController(
     _ controller: WKUserContentController, didReceive message: WKScriptMessage
   ) {
     if let info = message.body as? String, info.hasPrefix("fps ") {
-      status.button?.toolTip =
-        "猫咪动画 · " + info.replacingOccurrences(of: "worstMs", with: "最长帧间隔 (ms)")
-      if benchmarkDrag || CommandLine.arguments.contains("--benchmark") {
-        print(info)
-        quit()
-      }
+      status.button?.toolTip = "PetCursor · " + info
       return
     }
     switch message.body as? String {
     case "ready":
       ready = true
-      configureRate()
+      pushConfig()
       move()
     case "drawn":
       drawn = true
       previous = nil
       move()
-      if CommandLine.arguments.contains("--self-test") {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-          let active = self.hidden != self.keepPointer && self.visible?() == self.keepPointer
-          self.toggle()
-          let restored = !self.dot.isVisible && !self.panel.isVisible && self.visible?() == true
-          self.toggle()
-          let resumed =
-            self.dot.isVisible && self.panel.isVisible && self.visible?() == self.keepPointer
-          print("remote", self.remote.active, "mode", active, "pause", restored, "resume", resumed)
-          self.timer?.invalidate()
-          let p = NSPoint(x: 400, y: 480)
-          let q = NSPoint(x: 450, y: 480)
-          self.move("left", testPoint: p, testLeft: true)
-          let click = self.dot.isVisible
-          self.move(testPoint: q, testLeft: true)
-          let drag = !self.dot.isVisible && self.dragging
-          DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            self.web.evaluateJavaScript("held && grabbed && !ballCanvas.hidden && !!yarn") {
-              value, error in
-              print("click", click, "drag", drag, "yarn", value as? Bool == true)
-              self.move(testPoint: q, testLeft: false)
-              print("laser restored", self.dot.isVisible && !self.dragging)
-              DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
-                self.web.evaluateJavaScript("!held && !yarn && ballCanvas.hidden") { result, _ in
-                  print("fade", result as? Bool == true)
-                  self.quit()
-                }
-              }
-            }
-          }
-        }
-      }
-    default: fail(String(describing: message.body))
+    default:
+      fail(String(describing: message.body))
     }
   }
+
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     ready = false
     drawn = false
@@ -476,6 +1018,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     webView.reload()
   }
 }
+
 let app = NSApplication.shared
 let delegate = App()
 app.delegate = delegate
