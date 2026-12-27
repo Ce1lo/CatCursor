@@ -12,6 +12,7 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$icons" -o "$app/Contents/Resources/AppIcon.icns"
 cp Resources/{index.html,cat.js,yarn.js,vfx.js,outfit.js,desktop.js} LICENSE "$app/Contents/Resources/"
+[ -d Resources/Sounds ] && cp -R Resources/Sounds "$app/Contents/Resources/Sounds"
 cp Info.plist "$app/Contents/"
 
 # Build Universal binary (arm64 + x86_64)

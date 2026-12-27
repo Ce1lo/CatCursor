@@ -98,8 +98,8 @@ internal sealed class PetConfig
     public bool vfxMood { get; set; } = true;
     public bool vfxYarn { get; set; } = false;
     public string yarnColor { get; set; } = "gold";
-    public bool sfxEnabled { get; set; } = false;
-    public double sfxVolume { get; set; } = 0.4;
+    public bool sfxEnabled { get; set; } = true;
+    public double sfxVolume { get; set; } = 0.45;
     public bool customColor { get; set; } = false;
     public string customFur { get; set; } = "#2D221E";
     public string customAccent { get; set; } = "#CB8742";
@@ -184,6 +184,104 @@ internal sealed class PetConfig
     }
 }
 
+internal sealed class SoundEngine : IDisposable
+{
+    public static readonly string CustomDir = Path.Combine(PetConfig.Folder, "Sounds");
+    private static readonly string BuiltInDir = Path.Combine(PetConfig.Folder, "BuiltInSounds");
+    private readonly System.Collections.Generic.List<System.Windows.Media.MediaPlayer> active = new();
+    private System.Windows.Media.MediaPlayer? loopPlayer;
+    private string? loopName;
+
+    public SoundEngine()
+    {
+        Directory.CreateDirectory(CustomDir);
+        Directory.CreateDirectory(BuiltInDir);
+        var asm = Assembly.GetExecutingAssembly();
+        foreach (var res in asm.GetManifestResourceNames())
+        {
+            if (!res.StartsWith("Sounds.") || !res.EndsWith(".wav")) continue;
+            var fileName = res.Substring("Sounds.".Length);
+            var target = Path.Combine(BuiltInDir, fileName);
+            using var s = asm.GetManifestResourceStream(res);
+            if (s == null) continue;
+            using var fs = File.Create(target);
+            s.CopyTo(fs);
+        }
+    }
+
+    private static bool IsDog(string coat) => coat is "dachshund" or "golden" or "dog" or "pug";
+    private static bool IsSmall(string coat) => coat is "hamster" or "rabbit";
+
+    private static string? ResolvePath(string name)
+    {
+        var ov = Path.Combine(CustomDir, name + ".wav");
+        if (File.Exists(ov)) return ov;
+        var bi = Path.Combine(BuiltInDir, name + ".wav");
+        return File.Exists(bi) ? bi : null;
+    }
+
+    private static string? PickName(string ev, string coat)
+    {
+        var rng = Random.Shared;
+        return ev switch
+        {
+            "voice" => IsDog(coat) ? $"bark{rng.Next(1, 4)}" : IsSmall(coat) ? $"squeak{rng.Next(1, 3)}" : $"meow{rng.Next(1, 5)}",
+            "softvoice" => IsDog(coat) ? $"boof{rng.Next(1, 3)}" : IsSmall(coat) ? $"squeak{rng.Next(1, 3)}" : $"mew{rng.Next(1, 3)}",
+            "pat" or "pats" or "drop" or "roll" or "fall" or "rub" => ev,
+            _ => null,
+        };
+    }
+
+    public void Play(string ev, string coat, double volume)
+    {
+        var vol = Math.Clamp(volume, 0, 1);
+        if (vol <= 0.005) return;
+        if (ev.StartsWith("loop:"))
+        {
+            var kind = ev.Substring(5);
+            if (kind == "stop") StopLoop();
+            else StartLoop(kind, coat, vol);
+            return;
+        }
+        var name = PickName(ev, coat);
+        var path = name != null ? ResolvePath(name) : null;
+        if (path == null) return;
+        var p = new System.Windows.Media.MediaPlayer();
+        p.Open(new Uri(path));
+        p.Volume = (ev is "pat" or "pats" or "rub") ? vol * 0.65 : vol;
+        p.MediaEnded += (_, _) => { p.Close(); active.Remove(p); };
+        active.Add(p);
+        if (active.Count > 8) { active[0].Close(); active.RemoveAt(0); }
+        p.Play();
+    }
+
+    public void StartLoop(string kind, string coat, double volume)
+    {
+        var name = kind == "sleep" ? (IsDog(coat) ? "dogsleep" : "sleep") : (IsDog(coat) ? "pant" : "purr");
+        if (loopName == name && loopPlayer != null) { loopPlayer.Volume = Math.Clamp(volume, 0, 1) * 0.45; return; }
+        StopLoop();
+        var path = ResolvePath(name);
+        if (path == null) return;
+        var p = new System.Windows.Media.MediaPlayer();
+        p.Open(new Uri(path));
+        p.Volume = Math.Clamp(volume, 0, 1) * 0.45;
+        p.MediaEnded += (_, _) => { p.Position = TimeSpan.Zero; p.Play(); };
+        p.Play();
+        loopPlayer = p;
+        loopName = name;
+    }
+
+    public void UpdateVolume(double volume, bool enabled)
+    {
+        if (!enabled) { StopAll(); return; }
+        if (loopPlayer != null) loopPlayer.Volume = Math.Clamp(volume, 0, 1) * 0.45;
+    }
+
+    public void StopLoop() { loopPlayer?.Stop(); loopPlayer?.Close(); loopPlayer = null; loopName = null; }
+    public void StopAll() { StopLoop(); foreach (var p in active) { p.Stop(); p.Close(); } active.Clear(); }
+    public void Dispose() => StopAll();
+}
+
 internal sealed class CatWindow : Window
 {
     delegate IntPtr MouseProc(int code, IntPtr message, IntPtr data);
@@ -205,6 +303,7 @@ internal sealed class CatWindow : Window
     readonly MouseProc callback;
     readonly bool test;
     readonly PetConfig cfg = PetConfig.Load();
+    readonly SoundEngine sound = new();
     SettingsForm? settingsForm;
     IntPtr handle, hook;
     Rectangle bounds;
@@ -265,6 +364,7 @@ internal sealed class CatWindow : Window
             timer.Stop();
             if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook);
             settingsForm?.Close();
+            sound.Dispose();
             Restore();
             tray.Dispose();
             menu.Dispose();
@@ -328,6 +428,7 @@ internal sealed class CatWindow : Window
     void PushConfig()
     {
         cfg.Save();
+        sound.UpdateVolume(cfg.sfxVolume, cfg.sfxEnabled);
         if (ready)
         {
             view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "config", data = cfg }));
@@ -341,7 +442,7 @@ internal sealed class CatWindow : Window
     {
         if (settingsForm == null || settingsForm.IsDisposed)
         {
-            settingsForm = new SettingsForm(cfg, PushConfig);
+            settingsForm = new SettingsForm(cfg, PushConfig, () => sound.Play("voice", cfg.coat, Math.Max(0.25, cfg.sfxVolume)));
             settingsForm.Show();
         }
         else
@@ -378,6 +479,10 @@ internal sealed class CatWindow : Window
         {
             drawn = true;
             if (!test && !paused) Apply();
+        }
+        else if (message.StartsWith("sfx:"))
+        {
+            if (cfg.sfxEnabled && !paused) sound.Play(message.Substring(4), cfg.coat, cfg.sfxVolume);
         }
         else if (message.StartsWith("fps ")) tray.Text = "PetCursor · " + message;
         else Fail(message);

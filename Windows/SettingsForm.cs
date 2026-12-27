@@ -6,6 +6,7 @@ internal sealed class SettingsForm : Form
 {
     private readonly PetConfig cfg;
     private readonly Action onChanged;
+    private readonly Action onTestVoice;
     private bool loading;
 
     // Tab 1: Pet
@@ -52,10 +53,11 @@ internal sealed class SettingsForm : Form
     private readonly ComboBox pointerBox = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly CheckBox lowPowerChk = new() { Text = "Giới hạn 60 FPS (tiết kiệm CPU)", AutoSize = true };
 
-    public SettingsForm(PetConfig cfg, Action onChanged)
+    public SettingsForm(PetConfig cfg, Action onChanged, Action? onTestVoice = null)
     {
         this.cfg = cfg;
         this.onChanged = onChanged;
+        this.onTestVoice = onTestVoice ?? (() => {});
 
         Text = "Cài đặt PetCursor";
         ClientSize = new Size(460, 590);
@@ -139,10 +141,15 @@ internal sealed class SettingsForm : Form
         AddRow(gVfx, "Màu cuộn len:", yarnBox, 172);
         pVfx.Controls.Add(gVfx);
 
-        var gSfx = MakeGroup("Âm thanh tổng hợp (SFX)", 108);
+        var gSfx = MakeGroup("Âm thanh (Native WAV + Thư mục riêng)", 148);
         sfxChk.Location = new Point(14, 26);
         gSfx.Controls.Add(sfxChk);
         AddSlider(gSfx, "Âm lượng:", sfxBar, sfxLbl, 58);
+        var testBtn = new Button { Text = "Nghe thử tiếng kêu", Location = new Point(14, 102), Width = 160, Height = 28 };
+        testBtn.Click += (_, _) => onTestVoice();
+        var openBtn = new Button { Text = "Mở thư mục âm thanh…", Location = new Point(196, 102), Width = 182, Height = 28 };
+        openBtn.Click += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", SoundEngine.CustomDir) { UseShellExecute = true });
+        gSfx.Controls.AddRange(new Control[] { testBtn, openBtn });
         pVfx.Controls.Add(gSfx);
         tabs.TabPages.Add(WrapTab("Hiệu ứng", pVfx));
 

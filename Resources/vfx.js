@@ -109,57 +109,17 @@
     let lastClickAt = 0;
     let moodTimer = 0;
     let dustTimer = 0;
-    let audioCtx = null;
+    let lastState = '';
+    let lastMeowActive = false;
+    let lastRubAt = 0;
+    let rubAccum = 0;
+    let lastHotspot = null;
 
-    function playSFX(kind, cfg) {
-        if (!cfg || !cfg.sfxEnabled) return;
-        const vol = Math.max(0, Math.min(1, cfg.sfxVolume == null ? 0.4 : cfg.sfxVolume));
-        if (vol <= 0.005) return;
+    function emitSfx(ev, cfg) {
+        if (cfg && cfg.sfxEnabled === false) return;
         try {
-            const AC = global.AudioContext || global.webkitAudioContext;
-            if (!AC) return;
-            if (!audioCtx) audioCtx = new AC();
-            if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-            const t = audioCtx.currentTime;
-            const osc = audioCtx.createOscillator();
-            const gain = audioCtx.createGain();
-            osc.connect(gain);
-            gain.connect(audioCtx.destination);
-            if (kind === 'left') {
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(520, t);
-                osc.frequency.exponentialRampToValueAtTime(240, t + 0.065);
-                gain.gain.setValueAtTime(0.18 * vol, t);
-                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
-                osc.start(t);
-                osc.stop(t + 0.08);
-            } else if (kind === 'right') {
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(420, t);
-                osc.frequency.exponentialRampToValueAtTime(640, t + 0.055);
-                gain.gain.setValueAtTime(0.16 * vol, t);
-                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
-                osc.start(t);
-                osc.stop(t + 0.09);
-            } else if (kind === 'speech') {
-                const animal = (global.CatRig && CatRig.animal) || 'cat';
-                osc.type = animal === 'dog' || animal === 'pug' || animal === 'dachshund' ? 'sawtooth' : 'sine';
-                const f0 = animal === 'dachshund' ? 320 : animal === 'dog' ? 240 : animal === 'hamster' ? 920 : 560;
-                const f1 = animal === 'cat' ? 880 : animal === 'rabbit' ? 760 : f0 * 0.62;
-                osc.frequency.setValueAtTime(f0, t);
-                osc.frequency.exponentialRampToValueAtTime(f1, t + 0.14);
-                gain.gain.setValueAtTime(0.12 * vol, t);
-                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-                osc.start(t);
-                osc.stop(t + 0.17);
-            } else if (kind === 'purr') {
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(115, t);
-                osc.frequency.linearRampToValueAtTime(95, t + 0.18);
-                gain.gain.setValueAtTime(0.07 * vol, t);
-                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-                osc.start(t);
-                osc.stop(t + 0.23);
+            if (global.webkit && webkit.messageHandlers && webkit.messageHandlers.status) {
+                webkit.messageHandlers.status.postMessage('sfx:' + ev);
             }
         } catch (_) {}
     }
@@ -215,20 +175,20 @@
         const acc = accentColor(c);
         const now = performance.now();
         if (action === 'left') {
-            playSFX('left', c);
+            emitSfx('pat', c);
             if (c.vfxClick !== false) {
                 spawnRipple(x, y, 36, acc, 2.5);
                 spawnSparks(x, y, 7, acc);
             }
             if (now - lastClickAt < 340) {
                 if (c.vfxClick !== false) spawnBubble(x, y, activeWord(c), acc);
-                playSFX('speech', c);
+                emitSfx('voice', c);
                 lastClickAt = 0;
             } else {
                 lastClickAt = now;
             }
         } else if (action === 'right') {
-            playSFX('right', c);
+            emitSfx('pats', c);
             if (c.vfxClick !== false) {
                 spawnRipple(x, y, 30, '#FFFFFF', 2.4);
                 spawnRipple(x, y, 48, acc, 2.0);
@@ -236,12 +196,14 @@
                 prints.push({ x, y, angle: 0, life: 0, dur: 1.0, size: 11, color: acc });
             }
         } else if (action === 'both') {
-            playSFX('speech', c);
+            emitSfx('voice', c);
             if (c.vfxClick !== false) {
                 spawnRipple(x, y, 46, '#FF6B8A', 2.6);
                 spawnBubble(x, y, activeWord(c), '#FF6B8A');
                 for (let i = 0; i < 6; i++) spawnFloat(x, y + 10, 'heart', '#FF6B8A');
             }
+        } else if (action === 'drop') {
+            emitSfx('drop', c);
         } else if (action === 'scroll' && c.vfxDust !== false) {
             for (let i = 0; i < 2; i++) {
                 puffs.push({ x: x + (Math.random() - 0.5) * 20, y: y + (Math.random() - 0.5) * 14, vx: (Math.random() - 0.5) * 35, vy: -15 - Math.random() * 20, r: 4 + Math.random() * 4, life: 0, dur: 0.45 });
@@ -348,6 +310,37 @@
             }
             lastPos = { x: px, y: py };
 
+            // State transition audio triggers (synced with animation)
+            if (state !== lastState) {
+                if (lastState === 'sleep' || lastState === 'purr360') emitSfx('loop:stop', c);
+                if (state === 'sleep') emitSfx('loop:sleep', c);
+                else if (state === 'purr360') emitSfx('loop:happy', c);
+                else if (state === 'wake') emitSfx('softvoice', c);
+                else if (state === 'spinFall') emitSfx('fall', c);
+                else if (state === 'roll') emitSfx('roll', c);
+                lastState = state;
+            }
+            const meowActive = (fx.meow || 0) > 0.35;
+            if (meowActive && !lastMeowActive) emitSfx('voice', c);
+            lastMeowActive = meowActive;
+
+            // Gentle petting rub sound when cursor brushes back & forth near the pet
+            if (p.hotspot && distTo(p.hotspot.x, p.hotspot.y, px, py) < 60 && state !== 'sleep') {
+                if (lastHotspot) {
+                    const hd = distTo(p.hotspot.x, p.hotspot.y, lastHotspot.x, lastHotspot.y);
+                    if (hd > 1 && hd < 90) rubAccum += hd;
+                }
+                rubAccum = Math.max(0, rubAccum - dt * 80);
+                if (rubAccum > 75 && now - lastRubAt > 750) {
+                    lastRubAt = now;
+                    rubAccum = 0;
+                    emitSfx('rub', c);
+                }
+            } else {
+                rubAccum = Math.max(0, rubAccum - dt * 120);
+            }
+            lastHotspot = p.hotspot ? { x: p.hotspot.x, y: p.hotspot.y } : null;
+
             // Mood particles
             moodTimer += dt;
             if (c.vfxMood !== false) {
@@ -357,7 +350,6 @@
                 } else if ((state === 'purr360' || fx.hearts > 0.25) && moodTimer > 0.22) {
                     moodTimer = 0;
                     spawnFloat(px, py - 10, 'heart', '#FF6B8A');
-                    if (state === 'purr360') playSFX('purr', c);
                 } else if ((state === 'spinFall' || fx.stars > 0.25) && moodTimer > 0.18) {
                     moodTimer = 0;
                     spawnFloat(px, py - 12, 'star', '#FFD447');
@@ -494,12 +486,17 @@
         }
     }
 
+    function distTo(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); }
+
     function clear() {
+        if (lastState === 'sleep' || lastState === 'purr360') emitSfx('loop:stop', { sfxEnabled: true });
+        lastState = '';
+        lastMeowActive = false;
         ripples.length = sparks.length = prints.length = puffs.length = floats.length = bubbles.length = 0;
         lastPos = null;
         trailDist = 0;
         if (dirty) { g.clearRect(0, 0, vw, vh); dirty = false; }
     }
 
-    global.PetVFX = { YARN_PALETTES, yarnPalette, resolveCoat, onAction, step, clear };
+    global.PetVFX = { YARN_PALETTES, yarnPalette, resolveCoat, onAction, emitSfx, step, clear };
 })(window);

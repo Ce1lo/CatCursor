@@ -17,8 +17,8 @@ const cfg = {
     vfxMood: true,
     vfxYarn: false,
     yarnColor: 'gold',
-    sfxEnabled: false,
-    sfxVolume: 0.4,
+    sfxEnabled: true,
+    sfxVolume: 0.45,
     customColor: false,
     customFur: '#2D221E',
     customAccent: '#CB8742',
@@ -183,6 +183,7 @@ brush.scale(ratio, ratio);
 const sin = Math.sin(CatRig.ELEVATION), cos = Math.cos(CatRig.ELEVATION);
 let yarn, held = false, released, gripTime, grabbed;
 let lastPetPos = null;
+let lastBumpAt = 0;
 
 function spawnYarnAt(x, y, scale) {
     const pal = (typeof PetVFX !== 'undefined' && PetVFX.yarnPalette) ? PetVFX.yarnPalette(cfg.yarnColor) : null;
@@ -265,6 +266,10 @@ function drawYarn(p, dt, now) {
             const ny = dist > 0.5 ? dy / dist : 0;
             const pushMag = Math.min(520, pspd * 0.65 + 90);
             yarn.push(nx * pushMag, (ny * pushMag) / sin, pspd > 260 ? 180 : 40);
+            if (pspd > 180 && typeof PetVFX !== 'undefined' && PetVFX.emitSfx && now - lastBumpAt > 260) {
+                lastBumpAt = now;
+                PetVFX.emitSfx('drop', cfg);
+            }
         }
     }
     lastPetPos = p ? { x: p.x, y: p.y } : null;

@@ -1,6 +1,125 @@
+import AVFoundation
 import Cocoa
 import SwiftUI
 import WebKit
+
+final class SoundEngine {
+  static let customDir: URL = {
+    let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+    let dir = base.appendingPathComponent("PetCursor/Sounds", isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir
+  }()
+
+  private var players: [AVAudioPlayer] = []
+  private var loopPlayer: AVAudioPlayer?
+  private var loopKind: String?
+
+  private func resolveURL(_ name: String) -> URL? {
+    let override = Self.customDir.appendingPathComponent("\(name).wav")
+    if FileManager.default.fileExists(atPath: override.path) { return override }
+    return Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Sounds")
+  }
+
+  private func isDog(_ coat: String) -> Bool {
+    coat == "dachshund" || coat == "golden" || coat == "dog" || coat == "pug"
+  }
+
+  private func isSmall(_ coat: String) -> Bool {
+    coat == "hamster" || coat == "rabbit"
+  }
+
+  private func pitchRate(for coat: String) -> Float {
+    let jitter = Float.random(in: 0.95...1.05)
+    switch coat {
+    case "dachshund": return 1.12 * jitter
+    case "pug": return 1.06 * jitter
+    case "golden": return 0.94 * jitter
+    case "rabbit": return 0.92 * jitter
+    default: return jitter
+    }
+  }
+
+  private func pickName(event: String, coat: String) -> String? {
+    switch event {
+    case "voice":
+      if isDog(coat) { return ["bark1", "bark2", "bark3"].randomElement() }
+      if isSmall(coat) { return ["squeak1", "squeak2"].randomElement() }
+      return ["meow1", "meow2", "meow3", "meow4"].randomElement()
+    case "softvoice":
+      if isDog(coat) { return ["boof1", "boof2"].randomElement() }
+      if isSmall(coat) { return ["squeak1", "squeak2"].randomElement() }
+      return ["mew1", "mew2"].randomElement()
+    case "pat", "pats", "drop", "roll", "fall", "rub":
+      return event
+    default:
+      return nil
+    }
+  }
+
+  func play(event: String, coat: String, volume: Double) {
+    let vol = Float(max(0.0, min(1.0, volume)))
+    guard vol > 0.005 else { return }
+    if event.hasPrefix("loop:") {
+      let kind = String(event.dropFirst(5))
+      if kind == "stop" { stopLoop() } else { startLoop(kind: kind, coat: coat, volume: Double(vol)) }
+      return
+    }
+    guard let name = pickName(event: event, coat: coat),
+      let url = resolveURL(name),
+      let p = try? AVAudioPlayer(contentsOf: url)
+    else { return }
+    p.volume = (event == "pat" || event == "pats" || event == "rub") ? vol * 0.65 : vol
+    p.enableRate = true
+    p.rate = (event == "voice" || event == "softvoice") ? pitchRate(for: coat) : Float.random(in: 0.97...1.03)
+    p.prepareToPlay()
+    p.play()
+    players.removeAll { !$0.isPlaying }
+    if players.count >= 8 { players.removeFirst() }
+    players.append(p)
+  }
+
+  func startLoop(kind: String, coat: String, volume: Double) {
+    let name: String
+    if kind == "sleep" {
+      name = isDog(coat) ? "dogsleep" : "sleep"
+    } else {
+      name = isDog(coat) ? "pant" : "purr"
+    }
+    if loopKind == "\(name)", let lp = loopPlayer {
+      lp.volume = Float(max(0.0, min(1.0, volume))) * 0.45
+      if !lp.isPlaying { lp.play() }
+      return
+    }
+    stopLoop()
+    guard let url = resolveURL(name),
+      let p = try? AVAudioPlayer(contentsOf: url)
+    else { return }
+    p.numberOfLoops = -1
+    p.volume = Float(max(0.0, min(1.0, volume))) * 0.45
+    p.prepareToPlay()
+    p.play()
+    loopPlayer = p
+    loopKind = name
+  }
+
+  func updateVolume(_ volume: Double, enabled: Bool) {
+    if !enabled { stopAll(); return }
+    loopPlayer?.volume = Float(max(0.0, min(1.0, volume))) * 0.45
+  }
+
+  func stopLoop() {
+    loopPlayer?.stop()
+    loopPlayer = nil
+    loopKind = nil
+  }
+
+  func stopAll() {
+    stopLoop()
+    players.forEach { $0.stop() }
+    players.removeAll()
+  }
+}
 
 // A background menu bar app otherwise gets success even while the arrow stays visible.
 func enableBackgroundCursor() -> Bool {
@@ -93,8 +212,8 @@ final class PetConfig: ObservableObject, Codable {
   @Published var vfxMood: Bool = true
   @Published var vfxYarn: Bool = false
   @Published var yarnColor: String = "gold"
-  @Published var sfxEnabled: Bool = false
-  @Published var sfxVolume: Double = 0.4
+  @Published var sfxEnabled: Bool = true
+  @Published var sfxVolume: Double = 0.45
   @Published var customColor: Bool = false
   @Published var customFur: String = "#2D221E"
   @Published var customAccent: String = "#CB8742"
@@ -135,8 +254,8 @@ final class PetConfig: ObservableObject, Codable {
     vfxMood = try c.decodeIfPresent(Bool.self, forKey: .vfxMood) ?? true
     vfxYarn = try c.decodeIfPresent(Bool.self, forKey: .vfxYarn) ?? false
     yarnColor = try c.decodeIfPresent(String.self, forKey: .yarnColor) ?? "gold"
-    sfxEnabled = try c.decodeIfPresent(Bool.self, forKey: .sfxEnabled) ?? false
-    sfxVolume = try c.decodeIfPresent(Double.self, forKey: .sfxVolume) ?? 0.4
+    sfxEnabled = try c.decodeIfPresent(Bool.self, forKey: .sfxEnabled) ?? true
+    sfxVolume = try c.decodeIfPresent(Double.self, forKey: .sfxVolume) ?? 0.45
     customColor = try c.decodeIfPresent(Bool.self, forKey: .customColor) ?? false
     customFur = try c.decodeIfPresent(String.self, forKey: .customFur) ?? "#2D221E"
     customAccent = try c.decodeIfPresent(String.self, forKey: .customAccent) ?? "#CB8742"
@@ -308,6 +427,7 @@ struct OptionChipGrid: View {
 struct SettingsView: View {
   @ObservedObject var cfg: PetConfig
   var onChanged: () -> Void
+  var onTestVoice: () -> Void = {}
 
   private func hexBinding(_ kp: ReferenceWritableKeyPath<PetConfig, String>) -> Binding<Color> {
     Binding(
@@ -466,12 +586,26 @@ struct SettingsView: View {
             .padding(6)
           }
 
-          GroupBox("Âm thanh tổng hợp (SFX)") {
+          GroupBox("Âm thanh (Native WAV + Thư mục riêng)") {
             VStack(alignment: .leading, spacing: 8) {
-              Toggle("Bật âm thanh khi click / kêu", isOn: Binding(get: { cfg.sfxEnabled }, set: { cfg.sfxEnabled = $0; onChanged() }))
+              Toggle("Bật âm thanh thú cưng & tương tác", isOn: Binding(get: { cfg.sfxEnabled }, set: { cfg.sfxEnabled = $0; onChanged() }))
               if cfg.sfxEnabled {
                 sliderRow("Âm lượng", "\(Int(round(cfg.sfxVolume * 100)))%", Binding(get: { cfg.sfxVolume }, set: { cfg.sfxVolume = $0; onChanged() }), range: 0.05...1.0, step: 0.02)
               }
+              HStack {
+                Button("Nghe thử tiếng kêu 🔊") {
+                  onTestVoice()
+                }
+                .buttonStyle(.borderedProminent)
+                Spacer()
+                Button("Mở thư mục âm thanh riêng…") {
+                  NSWorkspace.shared.open(SoundEngine.customDir)
+                }
+                .buttonStyle(.bordered)
+              }
+              Text("Bỏ file .wav cùng tên (bark1..3, boof1..2, pant, dogsleep, meow1..4, mew1..2, purr, sleep, squeak1..2, pat, pats, drop, roll, fall, rub) vào thư mục riêng để ghi đè âm thanh mặc định.")
+                .font(.caption)
+                .foregroundColor(.secondary)
             }
             .padding(6)
           }
@@ -666,6 +800,7 @@ final class PointerView: NSView {
 
 final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
   let cfg = PetConfig.load()
+  let sound = SoundEngine()
   let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   let dot = overlay(NSRect(x: 0, y: 0, width: 24, height: 24), level: 0)
   let dotView = PointerView(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
@@ -742,6 +877,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
   func pushConfig() {
     cfg.save()
+    sound.updateVolume(cfg.sfxVolume, enabled: cfg.sfxEnabled)
     configureRate()
     updatePointerMode()
     if ready {
@@ -801,9 +937,12 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
   @objc func openSettings() {
     if settingsWindow == nil {
-      let hosting = NSHostingController(rootView: SettingsView(cfg: cfg) { [weak self] in
+      let hosting = NSHostingController(rootView: SettingsView(cfg: cfg, onChanged: { [weak self] in
         self?.pushConfig()
-      })
+      }, onTestVoice: { [weak self] in
+        guard let self else { return }
+        self.sound.play(event: "voice", coat: self.cfg.coat, volume: max(0.25, self.cfg.sfxVolume))
+      }))
       let win = NSWindow(contentViewController: hosting)
       win.title = "Cài đặt PetCursor"
       win.setContentSize(NSSize(width: 470, height: 610))
@@ -893,6 +1032,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
   }
 
   func restore() {
+    sound.stopAll()
     releaseCursor()
     dot.orderOut(nil)
     panel.orderOut(nil)
@@ -993,9 +1133,17 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
   func userContentController(
     _ controller: WKUserContentController, didReceive message: WKScriptMessage
   ) {
-    if let info = message.body as? String, info.hasPrefix("fps ") {
-      status.button?.toolTip = "PetCursor · " + info
-      return
+    if let s = message.body as? String {
+      if s.hasPrefix("sfx:") {
+        if cfg.sfxEnabled && !paused {
+          sound.play(event: String(s.dropFirst(4)), coat: cfg.coat, volume: cfg.sfxVolume)
+        }
+        return
+      }
+      if s.hasPrefix("fps ") {
+        status.button?.toolTip = "PetCursor · " + s
+        return
+      }
     }
     switch message.body as? String {
     case "ready":
