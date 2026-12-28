@@ -16,6 +16,8 @@ class NativePaths {
         this.lineWidth = 1;
         this.lineCap = 'round';
         this.lineJoin = 'round';
+        this._colorCache = Object.create(null);
+        this._colorCacheSize = 0;
     }
     start(x, y, meta3, meta4, wx, wy, sc) {
         this.data[0] = 8;
@@ -41,18 +43,44 @@ class NativePaths {
         next.set(this.data);
         this.data = next;
     }
-    emit(a, b, c, d, e, f, g) {
-        const argc = arguments.length;
-        this.ensure(argc);
-        const arr = this.data;
-        let i = this.n;
-        arr[i++] = a;
-        if (argc > 1) arr[i++] = b;
-        if (argc > 2) arr[i++] = c;
-        if (argc > 3) arr[i++] = d;
-        if (argc > 4) arr[i++] = e;
-        if (argc > 5) arr[i++] = f;
-        if (argc > 6) arr[i++] = g;
+    e1(a) {
+        if (this.n + 1 > this.data.length) this.ensure(1);
+        this.data[this.n++] = a;
+    }
+    e2(a, b) {
+        if (this.n + 2 > this.data.length) this.ensure(2);
+        const d = this.data; let i = this.n;
+        d[i++] = a; d[i++] = b;
+        this.n = i;
+    }
+    e3(a, b, c) {
+        if (this.n + 3 > this.data.length) this.ensure(3);
+        const d = this.data; let i = this.n;
+        d[i++] = a; d[i++] = b; d[i++] = c;
+        this.n = i;
+    }
+    e4(a, b, c, e) {
+        if (this.n + 4 > this.data.length) this.ensure(4);
+        const d = this.data; let i = this.n;
+        d[i++] = a; d[i++] = b; d[i++] = c; d[i++] = e;
+        this.n = i;
+    }
+    e5(a, b, c, e, f) {
+        if (this.n + 5 > this.data.length) this.ensure(5);
+        const d = this.data; let i = this.n;
+        d[i++] = a; d[i++] = b; d[i++] = c; d[i++] = e; d[i++] = f;
+        this.n = i;
+    }
+    e6(a, b, c, e, f, g) {
+        if (this.n + 6 > this.data.length) this.ensure(6);
+        const d = this.data; let i = this.n;
+        d[i++] = a; d[i++] = b; d[i++] = c; d[i++] = e; d[i++] = f; d[i++] = g;
+        this.n = i;
+    }
+    e7(a, b, c, e, f, g, h) {
+        if (this.n + 7 > this.data.length) this.ensure(7);
+        const d = this.data; let i = this.n;
+        d[i++] = a; d[i++] = b; d[i++] = c; d[i++] = e; d[i++] = f; d[i++] = g; d[i++] = h;
         this.n = i;
     }
     finish() {
@@ -61,7 +89,7 @@ class NativePaths {
     }
     save() {
         this.stack.push([this.globalAlpha, this.fillStyle, this.strokeStyle, this.lineWidth]);
-        this.emit(1);
+        this.e1(1);
     }
     restore() {
         const prev = this.stack.pop();
@@ -71,56 +99,69 @@ class NativePaths {
             this.strokeStyle = prev[2];
             this.lineWidth = prev[3];
         }
-        this.emit(2);
+        this.e1(2);
     }
-    translate(x, y) { if (Number.isFinite(x + y)) this.emit(3, x, y); }
-    scale(x, y) { if (Number.isFinite(x + y)) this.emit(4, x, y); }
-    rotate(a) { if (Number.isFinite(a)) this.emit(5, a); }
-    transform(a, b, c, d, e, f) { this.emit(6, a, b, c, d, e, f); }
-    beginPath() { this.emit(7); }
-    moveTo(x, y) { if (Number.isFinite(x + y)) this.emit(8, x, y); }
-    lineTo(x, y) { if (Number.isFinite(x + y)) this.emit(9, x, y); }
-    closePath() { this.emit(10); }
-    quadraticCurveTo(cx, cy, x, y) { if (Number.isFinite(cx + cy + x + y)) this.emit(11, cx, cy, x, y); }
-    bezierCurveTo(c1x, c1y, c2x, c2y, x, y) { if (Number.isFinite(c1x + c1y + c2x + c2y + x + y)) this.emit(12, c1x, c1y, c2x, c2y, x, y); }
-    arc(x, y, r, a, b, ccw) { if (Number.isFinite(x + y + r + a + b)) this.emit(13, x, y, r, a, b, ccw ? 1 : 0); }
-    ellipse(x, y, rx, ry, angle) { if (Number.isFinite(x + y + rx + ry)) this.emit(14, x, y, rx, ry, angle || 0); }
-    clip(rule) { this.emit(15, rule === 'evenodd' ? 1 : 0); }
-    parseColor(c) {
-        if (typeof c !== 'string') return [0, 1];
+    translate(x, y) { if (Number.isFinite(x + y)) this.e3(3, x, y); }
+    scale(x, y) { if (Number.isFinite(x + y)) this.e3(4, x, y); }
+    rotate(a) { if (Number.isFinite(a)) this.e2(5, a); }
+    transform(a, b, c, d, e, f) { this.e7(6, a, b, c, d, e, f); }
+    beginPath() { this.e1(7); }
+    moveTo(x, y) { if (Number.isFinite(x + y)) this.e3(8, x, y); }
+    lineTo(x, y) { if (Number.isFinite(x + y)) this.e3(9, x, y); }
+    closePath() { this.e1(10); }
+    quadraticCurveTo(cx, cy, x, y) { if (Number.isFinite(cx + cy + x + y)) this.e5(11, cx, cy, x, y); }
+    bezierCurveTo(c1x, c1y, c2x, c2y, x, y) { if (Number.isFinite(c1x + c1y + c2x + c2y + x + y)) this.e7(12, c1x, c1y, c2x, c2y, x, y); }
+    arc(x, y, r, a, b, ccw) { if (Number.isFinite(x + y + r + a + b)) this.e7(13, x, y, r, a, b, ccw ? 1 : 0); }
+    ellipse(x, y, rx, ry, angle) { if (Number.isFinite(x + y + rx + ry)) this.e6(14, x, y, rx, ry, angle || 0); }
+    clip(rule) { this.e2(15, rule === 'evenodd' ? 1 : 0); }
+    _lookupColor(c) {
+        const hit = this._colorCache[c];
+        if (hit !== undefined) return hit;
+        let rgb = 0, a = 1;
         if (c.charCodeAt(0) === 35) { // '#'
             let hex = c.slice(1);
             if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
-            const rgb = parseInt(hex.slice(0, 6), 16);
-            return [Number.isFinite(rgb) ? rgb : 0, this.globalAlpha];
+            const parsed = parseInt(hex.slice(0, 6), 16);
+            rgb = Number.isFinite(parsed) ? parsed : 0;
+        } else {
+            const open = c.indexOf('(');
+            const close = c.indexOf(')');
+            if (open >= 0 && close > open) {
+                const parts = c.slice(open + 1, close).split(',');
+                const r = Math.max(0, Math.min(255, Math.round(Number(parts[0]) || 0)));
+                const g = Math.max(0, Math.min(255, Math.round(Number(parts[1]) || 0)));
+                const b = Math.max(0, Math.min(255, Math.round(Number(parts[2]) || 0)));
+                const pa = parts.length > 3 ? Number(parts[3]) : 1;
+                rgb = (r << 16) | (g << 8) | b;
+                a = Number.isFinite(pa) ? pa : 1;
+            }
         }
-        const open = c.indexOf('(');
-        const close = c.indexOf(')');
-        if (open >= 0 && close > open) {
-            const parts = c.slice(open + 1, close).split(',');
-            const r = Math.max(0, Math.min(255, Math.round(Number(parts[0]) || 0)));
-            const g = Math.max(0, Math.min(255, Math.round(Number(parts[1]) || 0)));
-            const b = Math.max(0, Math.min(255, Math.round(Number(parts[2]) || 0)));
-            const a = parts.length > 3 ? Number(parts[3]) : 1;
-            return [(r << 16) | (g << 8) | b, (Number.isFinite(a) ? a : 1) * this.globalAlpha];
+        if (this._colorCacheSize > 256) {
+            this._colorCache = Object.create(null);
+            this._colorCacheSize = 0;
         }
-        return [0, this.globalAlpha];
+        const entry = [rgb, a];
+        this._colorCache[c] = entry;
+        this._colorCacheSize++;
+        return entry;
     }
     fill(rule) {
-        const [rgb, a] = this.parseColor(this.fillStyle);
-        this.emit(16, rule === 'evenodd' ? 1 : 0, rgb, a);
+        const fs = this.fillStyle;
+        const entry = (typeof fs === 'string') ? this._lookupColor(fs) : [0, 1];
+        this.e4(16, rule === 'evenodd' ? 1 : 0, entry[0], entry[1] * this.globalAlpha);
     }
     stroke() {
-        const [rgb, a] = this.parseColor(this.strokeStyle);
-        this.emit(17, this.lineWidth, rgb, a);
+        const ss = this.strokeStyle;
+        const entry = (typeof ss === 'string') ? this._lookupColor(ss) : [0, 1];
+        this.e4(17, this.lineWidth, entry[0], entry[1] * this.globalAlpha);
     }
     rect(x, y, w, h) {
-        if (Number.isFinite(x + y + w + h)) this.emit(18, x, y, w, h);
+        if (Number.isFinite(x + y + w + h)) this.e5(18, x, y, w, h);
     }
     roundRect(x, y, w, h, r) {
         if (!Number.isFinite(x + y + w + h)) return;
         const rad = Array.isArray(r) ? (Number(r[0]) || 0) : (Number(r) || 0);
-        this.emit(19, x, y, w, h, Math.max(0, rad));
+        this.e6(19, x, y, w, h, Math.max(0, rad));
     }
 }
 
@@ -158,6 +199,7 @@ function _shadeHex(hex, factor) {
 
 const cfg = {
     coat: 'dachshund', scale: 0.85, speed: 1.0, opacity: 1.0, lowPower: false,
+    smoothChase: true,
     vfxClick: true, vfxTrail: true, vfxDust: true, vfxMood: true,
     vfxYarn: false, yarnColor: 'gold',
     sfxEnabled: true, sfxVolume: 0.45,
@@ -165,6 +207,29 @@ const cfg = {
     hat: 'none', eyewear: 'none', accessoryColor: '#E04F5F',
     chub: 1.0, headScale: 1.0, tailScale: 1.0, eyeScale: 1.0, outlineScale: 1.0,
 };
+
+let _baseTune = null;
+function snapshotTune() {
+    if (_baseTune || typeof CatController === 'undefined' || !CatController.TUNE) return;
+    _baseTune = {
+        tow: CatController.TUNE.tow,
+        towMax: CatController.TUNE.towMax,
+        jumpPx: CatController.TUNE.jumpPx,
+    };
+}
+function applyTuneMode(useSmooth) {
+    snapshotTune();
+    if (!_baseTune || !CatController.TUNE) return;
+    if (useSmooth) {
+        CatController.TUNE.towMax = 9999;
+        CatController.TUNE.jumpPx = 9999;
+        CatController.TUNE.tow = 0.085;
+    } else {
+        CatController.TUNE.towMax = _baseTune.towMax;
+        CatController.TUNE.jumpPx = _baseTune.jumpPx;
+        CatController.TUNE.tow = _baseTune.tow;
+    }
+}
 
 const YARN_PALETTES = {
     gold:   { main: '#E9B53A', dark: '#B98717' },
@@ -246,11 +311,16 @@ function setLoop(kind) {
     pushEv('sfx:loop:' + (kind || 'stop'));
 }
 
+let _coatReady = false;
+let chaseX = null, chaseY = null, chaseVx = 0, chaseVy = 0;
+
 function reset() {
     cat = yarn = null;
     held = grabbed = false;
     gripTime = 0;
     lastX = lastY = undefined;
+    chaseX = chaseY = null;
+    chaseVx = chaseVy = 0;
     lastPetPos = lastHotspot = null;
     lastState = '';
     lastMeowActive = false;
@@ -265,6 +335,8 @@ function setConfig(jsonStr) {
         if (obj && typeof obj === 'object') Object.assign(cfg, obj);
     } catch (_) {}
     applyCoat();
+    _coatReady = true;
+    applyTuneMode(cfg.smoothChase && !held);
     if (!cfg.vfxYarn) {
         if (cat && held) cat.drop();
         held = grabbed = false;
@@ -346,24 +418,67 @@ function handleActionEvents(action, x, y, now) {
 }
 
 function updateFrame(now, rawDt, x, y, width, height, action, dx, dy) {
-    applyCoat();
+    if (!_coatReady) {
+        applyCoat();
+        _coatReady = true;
+    }
     const dt = Math.min(0.05, Math.max(0.001, rawDt || 0.016));
     const speed = Math.max(0.4, Math.min(2.5, cfg.speed || 1.0));
     const scale = cfg.scale || 0.85;
+    if (chaseX === null || chaseY === null) {
+        chaseX = x;
+        chaseY = y;
+        chaseVx = 0;
+        chaseVy = 0;
+    }
     if (!cat) {
-        cat = CatController.create({ x, y, scale });
+        cat = CatController.create({ x: chaseX, y: chaseY, scale });
         cat.setBounds(width, height);
     }
     cat.setScale(scale);
     cat.setBounds(width, height);
-    if (x !== lastX || y !== lastY) {
-        cat.pointerMove(x, y, now);
-        lastX = x; lastY = y;
-    }
     if (action) handleActionEvents(action, x, y, now);
     if (cfg.vfxYarn) {
         if (action === 'drag' && !held) beginYarn(x, y, width, height, scale);
         if (action === 'drop' && held) releaseYarn();
+    }
+
+    const useSmooth = Boolean(cfg.smoothChase && !held);
+    applyTuneMode(useSmooth);
+    let distC = 0;
+    if (useSmooth) {
+        const dxC = x - chaseX;
+        const dyC = y - chaseY;
+        distC = Math.hypot(dxC, dyC);
+        const maxSpd = 1150 * speed;
+        const wantSpd = Math.min(maxSpd, distC * 11.0);
+        const wantVx = distC > 0.5 ? (dxC / distC) * wantSpd : 0;
+        const wantVy = distC > 0.5 ? (dyC / distC) * wantSpd : 0;
+        const blend = 1 - Math.exp(-dt / 0.045);
+        chaseVx += (wantVx - chaseVx) * blend;
+        chaseVy += (wantVy - chaseVy) * blend;
+        const stepX = chaseVx * dt;
+        const stepY = chaseVy * dt;
+        if (Math.hypot(stepX, stepY) >= distC || distC < 0.75) {
+            chaseX = x;
+            chaseY = y;
+            chaseVx = 0;
+            chaseVy = 0;
+            distC = 0;
+        } else {
+            chaseX += stepX;
+            chaseY += stepY;
+        }
+    } else {
+        chaseX = x;
+        chaseY = y;
+        chaseVx = 0;
+        chaseVy = 0;
+    }
+
+    if (chaseX !== lastX || chaseY !== lastY) {
+        cat.pointerMove(chaseX, chaseY, now);
+        lastX = chaseX; lastY = chaseY;
     }
     if (action === 'scroll') cat.scroll(dx || 0, dy || 0, now);
     else if (action === 'left' || action === 'right' || action === 'both') cat.press(action, x, y, now);
@@ -492,7 +607,7 @@ function updateFrame(now, rawDt, x, y, width, height, action, dx, dy) {
     }
     lastPetPos = { x: p.x, y: p.y };
 
-    const sleeping = (st === 'sleep' && !yarnMoving) ? 1 : 0;
+    const sleeping = (st === 'sleep' && !yarnMoving && distC < 2) ? 1 : 0;
     const stateCode = sleeping ? 2 : (st === 'purr360' ? 3 : (meowNow ? 4 : 1));
     petPaths.start(winX, winY, sleeping, stateCode, p.x, p.y, p.scale || scale);
     petPaths.globalAlpha = Math.max(0.2, Math.min(1, cfg.opacity || 1));

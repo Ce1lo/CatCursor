@@ -125,9 +125,7 @@ final class MotionEngine {
 
 /// Renders compact Canvas2D opcode arrays directly with CoreGraphics on a tiny 300×300 layer.
 final class VectorCanvasView: NSView {
-  var commands = [Double]() {
-    didSet { needsDisplay = true }
-  }
+  var commands = [Double]()
   override var isFlipped: Bool { true }
   override var isOpaque: Bool { false }
 

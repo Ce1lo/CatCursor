@@ -221,6 +221,7 @@ final class PetConfig: ObservableObject, Codable {
   @Published var speed: Double = 1.0
   @Published var opacity: Double = 1.0
   @Published var lowPower: Bool = false
+  @Published var smoothChase: Bool = true
   @Published var pointerStyle: String = "system"
   @Published var vfxClick: Bool = true
   @Published var vfxTrail: Bool = true
@@ -247,7 +248,7 @@ final class PetConfig: ObservableObject, Codable {
   @Published var outlineScale: Double = 1.0
 
   enum CodingKeys: String, CodingKey {
-    case coat, scale, speed, opacity, lowPower, pointerStyle
+    case coat, scale, speed, opacity, lowPower, smoothChase, pointerStyle
     case vfxClick, vfxTrail, vfxDust, vfxMood, vfxYarn, yarnColor
     case sfxEnabled, sfxVolume, volumeReact
     case customColor, customFur, customAccent, customEye, customWord
@@ -264,6 +265,7 @@ final class PetConfig: ObservableObject, Codable {
     speed = try c.decodeIfPresent(Double.self, forKey: .speed) ?? 1.0
     opacity = try c.decodeIfPresent(Double.self, forKey: .opacity) ?? 1.0
     lowPower = try c.decodeIfPresent(Bool.self, forKey: .lowPower) ?? false
+    smoothChase = try c.decodeIfPresent(Bool.self, forKey: .smoothChase) ?? true
     pointerStyle = try c.decodeIfPresent(String.self, forKey: .pointerStyle) ?? "system"
     vfxClick = try c.decodeIfPresent(Bool.self, forKey: .vfxClick) ?? true
     vfxTrail = try c.decodeIfPresent(Bool.self, forKey: .vfxTrail) ?? true
@@ -296,6 +298,7 @@ final class PetConfig: ObservableObject, Codable {
     try c.encode(speed, forKey: .speed)
     try c.encode(opacity, forKey: .opacity)
     try c.encode(lowPower, forKey: .lowPower)
+    try c.encode(smoothChase, forKey: .smoothChase)
     try c.encode(pointerStyle, forKey: .pointerStyle)
     try c.encode(vfxClick, forKey: .vfxClick)
     try c.encode(vfxTrail, forKey: .vfxTrail)
@@ -373,7 +376,7 @@ final class PetConfig: ObservableObject, Codable {
 
   func reset() {
     let fresh = PetConfig()
-    coat = fresh.coat; scale = fresh.scale; speed = fresh.speed; opacity = fresh.opacity; lowPower = fresh.lowPower
+    coat = fresh.coat; scale = fresh.scale; speed = fresh.speed; opacity = fresh.opacity; lowPower = fresh.lowPower; smoothChase = fresh.smoothChase
     pointerStyle = fresh.pointerStyle
     vfxClick = fresh.vfxClick; vfxTrail = fresh.vfxTrail; vfxDust = fresh.vfxDust; vfxMood = fresh.vfxMood
     vfxYarn = fresh.vfxYarn; yarnColor = fresh.yarnColor
@@ -504,6 +507,7 @@ struct SettingsView: View {
               sliderRow("Kích thước", "\(Int(round(cfg.scale * 100)))%", Binding(get: { cfg.scale }, set: { cfg.scale = $0; onChanged() }), range: 0.45...1.5, step: 0.01)
               sliderRow("Tốc độ di chuyển", String(format: "%.2fx", cfg.speed), Binding(get: { cfg.speed }, set: { cfg.speed = $0; onChanged() }), range: 0.5...2.0, step: 0.05)
               sliderRow("Độ mờ", "\(Int(round(cfg.opacity * 100)))%", Binding(get: { cfg.opacity }, set: { cfg.opacity = $0; onChanged() }), range: 0.4...1.0, step: 0.02)
+              Toggle("Chạy mượt theo chuột (chống tốc biến)", isOn: Binding(get: { cfg.smoothChase }, set: { cfg.smoothChase = $0; onChanged() }))
               Divider()
               sliderRow("Độ mũm mĩm", String(format: "%.2fx", cfg.chub), Binding(get: { cfg.chub }, set: { cfg.chub = $0; onChanged() }), range: 0.75...1.45, step: 0.02)
               sliderRow("Cỡ đầu", String(format: "%.2fx", cfg.headScale), Binding(get: { cfg.headScale }, set: { cfg.headScale = $0; onChanged() }), range: 0.75...1.35, step: 0.02)
@@ -858,8 +862,6 @@ final class App: NSObject, NSApplicationDelegate {
   var pendingDy: CGFloat = 0
   var timer: CADisplayLink?
   var monitors = [Any]()
-  var petCmds = [Double]()
-  var yarnCmds = [Double]()
   var fpsCount = 0
   var fpsStart: TimeInterval = 0
 
@@ -890,7 +892,7 @@ final class App: NSObject, NSApplicationDelegate {
     } else if cfg.lowPower {
       timer?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
     } else {
-      timer?.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+      timer?.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 165, preferred: 120)
     }
   }
 
@@ -1017,6 +1019,7 @@ final class App: NSObject, NSApplicationDelegate {
     addItem(m, paused ? "Tiếp tục PetCursor" : "Tạm dừng", #selector(toggle))
     addItem(m, "Cài đặt & Ngoại trang…", #selector(openSettings), key: ",")
     addItem(m, "Thả cuộn len (Đồ chơi)", #selector(toggleYarn), 0, cfg.vfxYarn)
+    addItem(m, "Chạy mượt (chống tốc biến)", #selector(toggleSmoothChase), 0, cfg.smoothChase)
     addItem(m, "Ngẫu nhiên ngoại trang 🎲", #selector(randomOutfit))
     m.addItem(.separator())
 
@@ -1042,6 +1045,11 @@ final class App: NSObject, NSApplicationDelegate {
   @objc func toggleYarn() {
     cfg.vfxYarn.toggle()
     wakeFromSleep()
+    pushConfig()
+  }
+
+  @objc func toggleSmoothChase() {
+    cfg.smoothChase.toggle()
     pushConfig()
   }
 
@@ -1203,8 +1211,8 @@ final class App: NSObject, NSApplicationDelegate {
       action: action,
       dx: Double(dx),
       dy: Double(dy),
-      petCommands: &petCmds,
-      yarnCommands: &yarnCmds
+      petCommands: &petView.commands,
+      yarnCommands: &yarnView.commands
     ) else {
       if let err = engine.lastError { fail(err) }
       return
@@ -1223,21 +1231,28 @@ final class App: NSObject, NSApplicationDelegate {
     }
     vfx.step(dt: CGFloat(dt))
 
-    // Move tiny 300×300 native pet window directly (zero full-screen compositor cost!)
-    let petScreenX = frame.minX + pet.originX
-    let petScreenY = frame.maxY - pet.originY - 300.0
-    petPanel.setFrameOrigin(NSPoint(x: petScreenX, y: petScreenY))
-    petView.commands = petCmds
+    // Atomically move & draw tiny 300×300 native windows inside a disabled CATransaction
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+
+    let petOrigin = NSPoint(x: frame.minX + pet.originX, y: frame.maxY - pet.originY - 300.0)
+    if petOrigin != petPanel.frame.origin {
+      petPanel.setFrameOrigin(petOrigin)
+    }
+    petView.needsDisplay = true
+    petView.displayIfNeeded()
     if !petPanel.isVisible {
       petPanel.orderFrontRegardless()
     }
 
     // Yarn window + 2.5D depth sorting
     if yarn.visible {
-      let yScreenX = frame.minX + yarn.originX
-      let yScreenY = frame.maxY - yarn.originY - 300.0
-      yarnPanel.setFrameOrigin(NSPoint(x: yScreenX, y: yScreenY))
-      yarnView.commands = yarnCmds
+      let yOrigin = NSPoint(x: frame.minX + yarn.originX, y: frame.maxY - yarn.originY - 300.0)
+      if yOrigin != yarnPanel.frame.origin {
+        yarnPanel.setFrameOrigin(yOrigin)
+      }
+      yarnView.needsDisplay = true
+      yarnView.displayIfNeeded()
       if !yarnPanel.isVisible || lastYarnBehind != yarn.behindPet {
         lastYarnBehind = yarn.behindPet
         yarnPanel.order(yarn.behindPet ? .below : .above, relativeTo: petPanel.windowNumber)
@@ -1246,6 +1261,8 @@ final class App: NSObject, NSApplicationDelegate {
       yarnPanel.orderOut(nil)
       lastYarnBehind = nil
     }
+
+    CATransaction.commit()
 
     if !drawn {
       drawn = true
