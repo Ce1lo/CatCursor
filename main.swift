@@ -1,7 +1,6 @@
 import AVFoundation
 import Cocoa
 import SwiftUI
-import WebKit
 
 final class SoundEngine {
   static let customDir: URL = {
@@ -14,11 +13,24 @@ final class SoundEngine {
   private var players: [AVAudioPlayer] = []
   private var loopPlayer: AVAudioPlayer?
   private var loopKind: String?
+  private var dataCache: [String: Data] = [:]
 
-  private func resolveURL(_ name: String) -> URL? {
-    let override = Self.customDir.appendingPathComponent("\(name).wav")
-    if FileManager.default.fileExists(atPath: override.path) { return override }
-    return Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Sounds")
+  private func resolveData(_ name: String) -> Data? {
+    if let cached = dataCache[name] { return cached }
+    let candidates: [URL?] = [
+      Self.customDir.appendingPathComponent("\(name).wav"),
+      Self.customDir.appendingPathComponent("\(name).mp3"),
+      Bundle.main.url(forResource: name, withExtension: "mp3", subdirectory: "Sounds"),
+      Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "Sounds"),
+    ]
+    for url in candidates {
+      guard let url, FileManager.default.fileExists(atPath: url.path),
+            let data = try? Data(contentsOf: url)
+      else { continue }
+      dataCache[name] = data
+      return data
+    }
+    return nil
   }
 
   private func isDog(_ coat: String) -> Bool {
@@ -30,12 +42,12 @@ final class SoundEngine {
   }
 
   private func pitchRate(for coat: String) -> Float {
-    let jitter = Float.random(in: 0.95...1.05)
+    let jitter = Float.random(in: 0.96...1.04)
     switch coat {
-    case "dachshund": return 1.12 * jitter
-    case "pug": return 1.06 * jitter
-    case "golden": return 0.94 * jitter
-    case "rabbit": return 0.92 * jitter
+    case "dachshund": return 1.08 * jitter
+    case "pug": return 1.04 * jitter
+    case "golden": return 0.95 * jitter
+    case "rabbit": return 0.94 * jitter
     default: return jitter
     }
   }
@@ -43,12 +55,16 @@ final class SoundEngine {
   private func pickName(event: String, coat: String) -> String? {
     switch event {
     case "voice":
-      if isDog(coat) { return ["bark1", "bark2", "bark3"].randomElement() }
-      if isSmall(coat) { return ["squeak1", "squeak2"].randomElement() }
+      if coat == "dachshund" { return ["arf1", "arf2", "arf3", "bark1", "bark2"].randomElement() }
+      if coat == "pug" { return ["boof1", "boof2", "ruff1", "ruff2", "ruff3"].randomElement() }
+      if coat == "golden" { return ["bark1", "bark2", "bark3", "bark4"].randomElement() }
+      if coat == "dog" { return ["wuf1", "wuf2", "wuf3", "bark1"].randomElement() }
+      if coat == "hamster" { return ["squeak1", "squeak2", "squeak3", "squeak4"].randomElement() }
+      if coat == "rabbit" { return ["peep1", "peep2", "thump1", "thump2"].randomElement() }
       return ["meow1", "meow2", "meow3", "meow4"].randomElement()
     case "softvoice":
-      if isDog(coat) { return ["boof1", "boof2"].randomElement() }
-      if isSmall(coat) { return ["squeak1", "squeak2"].randomElement() }
+      if isDog(coat) { return ["boof1", "boof2", "wuf1"].randomElement() }
+      if isSmall(coat) { return ["peep1", "peep2", "nibble"].randomElement() }
       return ["mew1", "mew2"].randomElement()
     case "pat", "pats", "drop", "roll", "fall", "rub":
       return event
@@ -66,8 +82,8 @@ final class SoundEngine {
       return
     }
     guard let name = pickName(event: event, coat: coat),
-      let url = resolveURL(name),
-      let p = try? AVAudioPlayer(contentsOf: url)
+          let data = resolveData(name),
+          let p = try? AVAudioPlayer(data: data)
     else { return }
     p.volume = (event == "pat" || event == "pats" || event == "rub") ? vol * 0.65 : vol
     p.enableRate = true
@@ -92,8 +108,8 @@ final class SoundEngine {
       return
     }
     stopLoop()
-    guard let url = resolveURL(name),
-      let p = try? AVAudioPlayer(contentsOf: url)
+    guard let data = resolveData(name),
+          let p = try? AVAudioPlayer(data: data)
     else { return }
     p.numberOfLoops = -1
     p.volume = Float(max(0.0, min(1.0, volume))) * 0.45
@@ -214,6 +230,7 @@ final class PetConfig: ObservableObject, Codable {
   @Published var yarnColor: String = "gold"
   @Published var sfxEnabled: Bool = true
   @Published var sfxVolume: Double = 0.45
+  @Published var volumeReact: Bool = true
   @Published var customColor: Bool = false
   @Published var customFur: String = "#2D221E"
   @Published var customAccent: String = "#CB8742"
@@ -232,7 +249,7 @@ final class PetConfig: ObservableObject, Codable {
   enum CodingKeys: String, CodingKey {
     case coat, scale, speed, opacity, lowPower, pointerStyle
     case vfxClick, vfxTrail, vfxDust, vfxMood, vfxYarn, yarnColor
-    case sfxEnabled, sfxVolume
+    case sfxEnabled, sfxVolume, volumeReact
     case customColor, customFur, customAccent, customEye, customWord
     case hat, eyewear, accessoryColor
     case chub, headScale, tailScale, eyeScale, outlineScale
@@ -256,6 +273,7 @@ final class PetConfig: ObservableObject, Codable {
     yarnColor = try c.decodeIfPresent(String.self, forKey: .yarnColor) ?? "gold"
     sfxEnabled = try c.decodeIfPresent(Bool.self, forKey: .sfxEnabled) ?? true
     sfxVolume = try c.decodeIfPresent(Double.self, forKey: .sfxVolume) ?? 0.45
+    volumeReact = try c.decodeIfPresent(Bool.self, forKey: .volumeReact) ?? true
     customColor = try c.decodeIfPresent(Bool.self, forKey: .customColor) ?? false
     customFur = try c.decodeIfPresent(String.self, forKey: .customFur) ?? "#2D221E"
     customAccent = try c.decodeIfPresent(String.self, forKey: .customAccent) ?? "#CB8742"
@@ -287,6 +305,7 @@ final class PetConfig: ObservableObject, Codable {
     try c.encode(yarnColor, forKey: .yarnColor)
     try c.encode(sfxEnabled, forKey: .sfxEnabled)
     try c.encode(sfxVolume, forKey: .sfxVolume)
+    try c.encode(volumeReact, forKey: .volumeReact)
     try c.encode(customColor, forKey: .customColor)
     try c.encode(customFur, forKey: .customFur)
     try c.encode(customAccent, forKey: .customAccent)
@@ -589,6 +608,7 @@ struct SettingsView: View {
           GroupBox("Âm thanh (Native WAV + Thư mục riêng)") {
             VStack(alignment: .leading, spacing: 8) {
               Toggle("Bật âm thanh thú cưng & tương tác", isOn: Binding(get: { cfg.sfxEnabled }, set: { cfg.sfxEnabled = $0; onChanged() }))
+              Toggle("Phản ứng khi chỉnh âm lượng hệ thống", isOn: Binding(get: { cfg.volumeReact }, set: { cfg.volumeReact = $0; onChanged() }))
               if cfg.sfxEnabled {
                 sliderRow("Âm lượng", "\(Int(round(cfg.sfxVolume * 100)))%", Binding(get: { cfg.sfxVolume }, set: { cfg.sfxVolume = $0; onChanged() }), range: 0.05...1.0, step: 0.02)
               }
@@ -798,33 +818,20 @@ final class PointerView: NSView {
   }
 }
 
-final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+final class App: NSObject, NSApplicationDelegate {
   let cfg = PetConfig.load()
   let sound = SoundEngine()
+  let engine = MotionEngine()
+  let vfx = VFXOverlayController()
+  let volumeObserver = OutputVolumeObserver()
   let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   let dot = overlay(NSRect(x: 0, y: 0, width: 24, height: 24), level: 0)
   let dotView = PointerView(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
-  let panel = overlay(.zero, level: -1)
+  let petPanel = overlay(NSRect(x: 0, y: 0, width: 300, height: 300), level: -1)
+  let petView = VectorCanvasView(frame: NSRect(x: 0, y: 0, width: 300, height: 300))
+  let yarnPanel = overlay(NSRect(x: 0, y: 0, width: 300, height: 300), level: -1)
+  let yarnView = VectorCanvasView(frame: NSRect(x: 0, y: 0, width: 300, height: 300))
   var settingsWindow: NSWindow?
-
-  let web: WKWebView = {
-    let config = WKWebViewConfiguration()
-    let prefs = config.preferences
-    let api = WKPreferences.self as AnyObject
-    let features = NSSelectorFromString("_features")
-    let setter = NSSelectorFromString("_setEnabled:forFeature:")
-    if api.responds(to: features), prefs.responds(to: setter),
-      let list = api.perform(features)?.takeUnretainedValue() as? [NSObject],
-      let cap = list.first(where: {
-        $0.responds(to: NSSelectorFromString("key"))
-          && $0.value(forKey: "key") as? String == "PreferPageRenderingUpdatesNear60FPSEnabled"
-      })
-    {
-      typealias SetFeature = @convention(c) (NSObject, Selector, Bool, NSObject) -> Void
-      unsafeBitCast(prefs.method(for: setter), to: SetFeature.self)(prefs, setter, false, cap)
-    }
-    return WKWebView(frame: .zero, configuration: config)
-  }()
 
   lazy var supported = enableBackgroundCursor()
   var remote = RemoteInput()
@@ -832,7 +839,10 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
   var keepPointer: Bool { cfg.pointerStyle == "system" || remote.active || remote.awaitingInput }
   var usesCustomDot: Bool { cfg.pointerStyle == "minimal" || cfg.pointerStyle == "paw" || cfg.pointerStyle == "laser" }
   var lastRefresh = -Double.infinity
+  var lastStepTime: TimeInterval = 0
   var lastMode = false
+  var isSleeping = false
+  var lastYarnBehind: Bool?
 
   let visible = dlsym(dlopen(nil, 0), "CGCursorIsVisible").map {
     unsafeBitCast($0, to: (@convention(c) () -> Bool).self)
@@ -843,8 +853,15 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
   var previous: NSPoint?
   var pressOrigin: NSPoint?
   var dragging = false
+  var pendingAction = ""
+  var pendingDx: CGFloat = 0
+  var pendingDy: CGFloat = 0
   var timer: CADisplayLink?
   var monitors = [Any]()
+  var petCmds = [Double]()
+  var yarnCmds = [Double]()
+  var fpsCount = 0
+  var fpsStart: TimeInterval = 0
 
   func updatePointerMode() {
     let kp = keepPointer
@@ -868,27 +885,32 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
   }
 
   func configureRate() {
-    timer?.preferredFrameRateRange =
-      cfg.lowPower
-      ? CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
-      : CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-    lastRefresh = -Double.infinity
+    if isSleeping && !vfx.isActive {
+      timer?.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 15, preferred: 10)
+    } else if cfg.lowPower {
+      timer?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+    } else {
+      timer?.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+    }
   }
 
   func pushConfig() {
     cfg.save()
     sound.updateVolume(cfg.sfxVolume, enabled: cfg.sfxEnabled)
+    engine.setConfig(cfg.jsonString())
+    if !cfg.vfxYarn {
+      yarnPanel.orderOut(nil)
+    }
     configureRate()
     updatePointerMode()
-    if ready {
-      web.evaluateJavaScript("setConfig(\(cfg.jsonString()))") { [weak self] _, error in
-        if let error { self?.fail(error.localizedDescription) }
-      }
-    }
   }
 
   func applicationDidFinishLaunching(_ note: Notification) {
     if CommandLine.arguments.contains("--low-power") { cfg.lowPower = true }
+    if let err = engine.lastError {
+      fail(err)
+      return
+    }
     status.button?.image =
       NSImage(systemSymbolName: "dog.fill", accessibilityDescription: "PetCursor")
       ?? NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "PetCursor")
@@ -896,21 +918,32 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     lastMode = keepPointer
     dotView.style = cfg.pointerStyle
     dot.contentView = dotView
+    petPanel.contentView = petView
+    yarnPanel.contentView = yarnView
+    engine.setConfig(cfg.jsonString())
+    ready = true
     menu()
-    sessionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-      guard let self, !self.paused, self.cfg.pointerStyle != "system",
-        !NSRunningApplication.runningApplications(withBundleIdentifier: "com.netease.uuremote")
-          .isEmpty
-      else { return }
-      self.remote.checkUU()
-      self.updatePointerMode()
+
+    volumeObserver.onChanged = { [weak self] up in
+      guard let self, !self.paused, self.cfg.volumeReact else { return }
+      self.pendingAction = up ? "up" : "down"
+      self.wakeFromSleep()
     }
-    web.setValue(false, forKey: "drawsBackground")
-    web.configuration.userContentController.add(self, name: "status")
-    web.navigationDelegate = self
-    panel.contentView = web
-    let url = Bundle.main.url(forResource: "index", withExtension: "html")!
-    web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+    volumeObserver.start()
+
+    sessionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+      guard let self, !self.paused else { return }
+      // Control Center cursor visibility guard
+      if self.hidden && !self.petPanel.occlusionState.contains(.visible) {
+        self.releaseCursor()
+      }
+      if self.cfg.pointerStyle != "system",
+         !NSRunningApplication.runningApplications(withBundleIdentifier: "com.netease.uuremote").isEmpty {
+        self.remote.checkUU()
+        self.updatePointerMode()
+      }
+    }
+
     let mask: NSEvent.EventTypeMask = [
       .mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown,
       .otherMouseDown, .scrollWheel,
@@ -929,10 +962,20 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     {
       monitors.append(local)
     }
-    let clock = panel.displayLink(target: self, selector: #selector(refresh(_:)))
+
+    let clock = petPanel.displayLink(target: self, selector: #selector(refresh(_:)))
     timer = clock
+    lastStepTime = ProcessInfo.processInfo.systemUptime
     configureRate()
     clock.add(to: .main, forMode: .common)
+    stepFrame(now: lastStepTime)
+  }
+
+  func wakeFromSleep() {
+    if isSleeping {
+      isSleeping = false
+      configureRate()
+    }
   }
 
   @objc func openSettings() {
@@ -956,9 +999,11 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
   }
 
   @objc func refresh(_ clock: CADisplayLink) {
-    if cfg.lowPower && clock.timestamp - lastRefresh < 1.0 / 60 - 0.002 { return }
-    lastRefresh = clock.timestamp
-    move()
+    let now = clock.timestamp
+    let minInterval: TimeInterval = (isSleeping && !vfx.isActive) ? (1.0 / 10.0 - 0.004) : (cfg.lowPower ? (1.0 / 60.0 - 0.002) : 0)
+    if minInterval > 0 && now - lastRefresh < minInterval { return }
+    lastRefresh = now
+    stepFrame(now: now)
   }
 
   func menu() {
@@ -996,6 +1041,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
   @objc func toggleYarn() {
     cfg.vfxYarn.toggle()
+    wakeFromSleep()
     pushConfig()
   }
 
@@ -1007,6 +1053,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
   @objc func pickAnimal(_ item: NSMenuItem) {
     guard allAnimals.indices.contains(item.tag) else { return }
     cfg.coat = allAnimals[item.tag].id
+    wakeFromSleep()
     pushConfig()
   }
 
@@ -1026,7 +1073,9 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     } else {
       remote.checkUU()
       updatePointerMode()
-      move()
+      lastStepTime = ProcessInfo.processInfo.systemUptime
+      wakeFromSleep()
+      stepFrame(now: lastStepTime)
     }
     menu()
   }
@@ -1035,15 +1084,21 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     sound.stopAll()
     releaseCursor()
     dot.orderOut(nil)
-    panel.orderOut(nil)
+    petPanel.orderOut(nil)
+    yarnPanel.orderOut(nil)
+    vfx.clear()
     previous = nil
     pressOrigin = nil
     dragging = false
+    pendingAction = ""
     screen = nil
-    if ready { web.evaluateJavaScript("stopCat()") }
+    lastYarnBehind = nil
+    isSleeping = false
+    engine.reset()
   }
 
   func applicationWillTerminate(_ notification: Notification) {
+    volumeObserver.stop()
     sessionTimer?.invalidate()
     timer?.invalidate()
     monitors.forEach(NSEvent.removeMonitor)
@@ -1060,19 +1115,32 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     remote.inspect(e)
     if keepPointer != lastMode { updatePointerMode() } else if before != remote.active { menu() }
     guard !paused else { return }
+    if e.type == .mouseMoved || e.type == .leftMouseDragged {
+      wakeFromSleep()
+      return
+    }
+    wakeFromSleep()
     switch e.type {
-    case .mouseMoved, .leftMouseDragged: return
-    case .scrollWheel: move("scroll", e.scrollingDeltaX, -e.scrollingDeltaY)
-    case .leftMouseUp: move()
-    case .leftMouseDown: move(e.modifierFlags.contains(.control) ? "right" : "left")
-    case .rightMouseDown: move("right")
-    default: move("both")
+    case .scrollWheel:
+      pendingAction = "scroll"
+      pendingDx = e.scrollingDeltaX
+      pendingDy = -e.scrollingDeltaY
+    case .leftMouseUp:
+      break
+    case .leftMouseDown:
+      pendingAction = e.modifierFlags.contains(.control) ? "right" : "left"
+    case .rightMouseDown:
+      pendingAction = "right"
+    default:
+      pendingAction = "both"
     }
   }
 
-  func move(_ action: String = "", _ dx: CGFloat = 0, _ dy: CGFloat = 0) {
+  func stepFrame(now: TimeInterval) {
     guard ready, !paused else { return }
-    let now = ProcessInfo.processInfo.systemUptime
+    let dt = max(0.001, min(0.05, now - lastStepTime))
+    lastStepTime = now
+
     if !keepPointer && hidden && now >= nextCheck {
       nextCheck = now + 0.008
       if visible?() == true {
@@ -1080,6 +1148,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         hidden = CGDisplayHideCursor(0) == .success
       }
     }
+
     let p = NSEvent.mouseLocation
     let left = (NSEvent.pressedMouseButtons & 1 != 0)
     let wasDragging = dragging
@@ -1093,32 +1162,112 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
       dragging = false
       pressOrigin = nil
     }
-    guard p != previous || !action.isEmpty || dragging != wasDragging else { return }
-    previous = p
+    if p != previous {
+      previous = p
+      wakeFromSleep()
+    }
     if usesCustomDot && !dragging {
       dot.setFrameOrigin(NSPoint(x: p.x - 12, y: p.y - 12))
       if !dot.isVisible { dot.orderFrontRegardless() }
     } else if dot.isVisible {
       dot.orderOut(nil)
     }
-    if drawn && !keepPointer && supported && !hidden {
-      hidden = CGDisplayHideCursor(0) == .success
+
+    guard let frame = NSScreen.screens.first(where: { $0.frame.contains(p) })?.frame ?? screen ?? NSScreen.main?.frame else {
+      return
     }
-    guard
-      let frame = NSScreen.screens.first(where: { $0.frame.contains(p) })?.frame ?? screen
-        ?? NSScreen.main?.frame
-    else { return }
     if screen != frame {
       screen = frame
-      panel.setFrame(frame, display: true)
-      panel.orderFrontRegardless()
-      web.evaluateJavaScript("stopCat(); setConfig(\(cfg.jsonString()))")
+      vfx.setScreenFrame(frame)
+      engine.setConfig(cfg.jsonString())
     }
-    let command = dragging ? "drag" : (wasDragging ? "drop" : action)
-    web.evaluateJavaScript(
-      "input(\(p.x - frame.minX),\(frame.maxY - p.y),'\(cfg.coat)',\(cfg.scale),'\(command)',\(dx),\(dy))"
-    ) { [weak self] _, error in
-      if let error { self?.fail(error.localizedDescription) }
+
+    let action: String
+    if dragging { action = "drag" }
+    else if wasDragging { action = "drop" }
+    else { action = pendingAction }
+    let dx = pendingDx, dy = pendingDy
+    pendingAction = ""
+    pendingDx = 0; pendingDy = 0
+
+    let localX = Double(p.x - frame.minX)
+    let localY = Double(frame.maxY - p.y)
+
+    guard let (pet, yarn) = engine.step(
+      nowMs: now * 1000.0,
+      dt: dt,
+      x: localX,
+      y: localY,
+      width: Double(frame.width),
+      height: Double(frame.height),
+      action: action,
+      dx: Double(dx),
+      dy: Double(dy),
+      petCommands: &petCmds,
+      yarnCommands: &yarnCmds
+    ) else {
+      if let err = engine.lastError { fail(err) }
+      return
+    }
+
+    // Drain JS -> Swift audio & VFX events
+    let events = engine.drainEvents()
+    for ev in events {
+      if ev.hasPrefix("sfx:") {
+        if cfg.sfxEnabled && !paused && volumeObserver.audible {
+          sound.play(event: String(ev.dropFirst(4)), coat: cfg.coat, volume: cfg.sfxVolume)
+        }
+      } else if ev.hasPrefix("vfx:") {
+        vfx.handleEvent(ev, screenFrame: frame)
+      }
+    }
+    vfx.step(dt: CGFloat(dt))
+
+    // Move tiny 300×300 native pet window directly (zero full-screen compositor cost!)
+    let petScreenX = frame.minX + pet.originX
+    let petScreenY = frame.maxY - pet.originY - 300.0
+    petPanel.setFrameOrigin(NSPoint(x: petScreenX, y: petScreenY))
+    petView.commands = petCmds
+    if !petPanel.isVisible {
+      petPanel.orderFrontRegardless()
+    }
+
+    // Yarn window + 2.5D depth sorting
+    if yarn.visible {
+      let yScreenX = frame.minX + yarn.originX
+      let yScreenY = frame.maxY - yarn.originY - 300.0
+      yarnPanel.setFrameOrigin(NSPoint(x: yScreenX, y: yScreenY))
+      yarnView.commands = yarnCmds
+      if !yarnPanel.isVisible || lastYarnBehind != yarn.behindPet {
+        lastYarnBehind = yarn.behindPet
+        yarnPanel.order(yarn.behindPet ? .below : .above, relativeTo: petPanel.windowNumber)
+      }
+    } else if yarnPanel.isVisible {
+      yarnPanel.orderOut(nil)
+      lastYarnBehind = nil
+    }
+
+    if !drawn {
+      drawn = true
+      if !keepPointer && supported && !hidden {
+        hidden = CGDisplayHideCursor(0) == .success
+      }
+    }
+
+    if pet.sleeping != isSleeping {
+      isSleeping = pet.sleeping
+      configureRate()
+    }
+
+    // Lightweight tooltip FPS counter every 3s
+    if fpsStart == 0 { fpsStart = now }
+    fpsCount += 1
+    if now - fpsStart >= 3.0 {
+      let fps = Double(fpsCount) / (now - fpsStart)
+      let modeTag = isSleeping ? "sleep" : (cfg.lowPower ? "60fps" : "auto")
+      status.button?.toolTip = String(format: "PetCursor Native · %.1f fps (%@)", fps, modeTag)
+      fpsStart = now
+      fpsCount = 0
     }
   }
 
@@ -1128,42 +1277,6 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     restore()
     menu()
     status.button?.toolTip = error
-  }
-
-  func userContentController(
-    _ controller: WKUserContentController, didReceive message: WKScriptMessage
-  ) {
-    if let s = message.body as? String {
-      if s.hasPrefix("sfx:") {
-        if cfg.sfxEnabled && !paused {
-          sound.play(event: String(s.dropFirst(4)), coat: cfg.coat, volume: cfg.sfxVolume)
-        }
-        return
-      }
-      if s.hasPrefix("fps ") {
-        status.button?.toolTip = "PetCursor · " + s
-        return
-      }
-    }
-    switch message.body as? String {
-    case "ready":
-      ready = true
-      pushConfig()
-      move()
-    case "drawn":
-      drawn = true
-      previous = nil
-      move()
-    default:
-      fail(String(describing: message.body))
-    }
-  }
-
-  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-    ready = false
-    drawn = false
-    restore()
-    webView.reload()
   }
 }
 
