@@ -64,24 +64,60 @@ class Paths {
 }
 const petPaths = new Paths(), yarnPaths = new Paths();
 let cat, yarn, held, released, grabbed, gripTime, lastX, lastY;
+let chaseX, chaseY, chaseVx = 0, chaseVy = 0;
+const baseTune = (typeof CatController !== "undefined" && CatController.TUNE)
+    ? { tow: CatController.TUNE.tow, towMax: CatController.TUNE.towMax, jumpPx: CatController.TUNE.jumpPx }
+    : null;
 const sin = Math.sin(CatRig.ELEVATION), cos = Math.cos(CatRig.ELEVATION);
 function reset() {
     cat = yarn = null;
     held = false;
-    lastX = lastY = undefined;
+    lastX = lastY = chaseX = chaseY = undefined;
+    chaseVx = chaseVy = 0;
+}
+function applySmoothTune(smooth) {
+    if (!baseTune || !CatController.TUNE) return;
+    CatController.TUNE.towMax = smooth ? 9999 : baseTune.towMax;
+    CatController.TUNE.jumpPx = smooth ? 9999 : baseTune.jumpPx;
+    CatController.TUNE.tow = smooth ? 0.085 : baseTune.tow;
 }
 function updatePet(now,dt,x,y,width,height,coat,size,action,dx,dy) {
     if (CatRig.coat !== coat) reset();
     CatRig.coat = coat;
     CatClips.animal = CatRig.animal;
     const scale = size*CatRig.ANIMALS[CatRig.animal].scale;
+    applySmoothTune(!held);
     // Shake gestures change the pose, never the cursor's tracking target.
-    if (!cat) cat = CatController.create({x,y,scale,followPointer:true});
+    if (!cat) {
+        chaseX = x; chaseY = y; chaseVx = chaseVy = 0;
+        cat = CatController.create({x,y,scale,followPointer:true});
+    }
     cat.setScale(scale);
     cat.setBounds(width,height);
-    if (x!==lastX || y!==lastY) {
-        cat.pointerMove(x,y,now);
-        lastX=x; lastY=y;
+    let tx = x, ty = y;
+    if (!held && dt > 0 && Number.isFinite(chaseX)) {
+        const dxC = x - chaseX, dyC = y - chaseY;
+        const distC = Math.hypot(dxC, dyC);
+        const maxSpd = 1150;
+        const wantSpd = Math.min(maxSpd, distC * 11.0);
+        const ux = distC > 1e-4 ? dxC / distC : 0;
+        const uy = distC > 1e-4 ? dyC / distC : 0;
+        const blend = 1 - Math.exp(-Math.min(dt, 0.05) * 18.0);
+        chaseVx += (ux * wantSpd - chaseVx) * blend;
+        chaseVy += (uy * wantSpd - chaseVy) * blend;
+        const stepX = chaseVx * dt, stepY = chaseVy * dt;
+        if (Math.hypot(stepX, stepY) >= distC || distC < 0.75) {
+            chaseX = x; chaseY = y; chaseVx = chaseVy = 0;
+        } else {
+            chaseX += stepX; chaseY += stepY;
+        }
+        tx = chaseX; ty = chaseY;
+    } else {
+        chaseX = x; chaseY = y; chaseVx = chaseVy = 0;
+    }
+    if (tx!==lastX || ty!==lastY) {
+        cat.pointerMove(tx,ty,now);
+        lastX=tx; lastY=ty;
     }
     if (action==='drag' && !held) beginYarn(x,y,scale,width,height);
     if (action==='drop' && held) releaseYarn(now);
