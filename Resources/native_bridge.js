@@ -208,28 +208,9 @@ const cfg = {
     chub: 1.0, headScale: 1.0, tailScale: 1.0, eyeScale: 1.0, outlineScale: 1.0,
 };
 
-let _baseTune = null;
-function snapshotTune() {
-    if (_baseTune || typeof CatController === 'undefined' || !CatController.TUNE) return;
-    _baseTune = {
-        tow: CatController.TUNE.tow,
-        towMax: CatController.TUNE.towMax,
-        jumpPx: CatController.TUNE.jumpPx,
-    };
-}
-function applyTuneMode(useSmooth) {
-    snapshotTune();
-    if (!_baseTune || !CatController.TUNE) return;
-    if (useSmooth) {
-        CatController.TUNE.towMax = 9999;
-        CatController.TUNE.jumpPx = 9999;
-        CatController.TUNE.tow = 0.085;
-    } else {
-        CatController.TUNE.towMax = _baseTune.towMax;
-        CatController.TUNE.jumpPx = _baseTune.jumpPx;
-        CatController.TUNE.tow = _baseTune.tow;
-    }
-}
+const CHASE_DIRECT_SPEED = 1500;
+const CHASE_MAX_SPEED = 3200;
+const CHASE_RAMP = 24;
 
 const YARN_PALETTES = {
     gold:   { main: '#E9B53A', dark: '#B98717' },
@@ -312,7 +293,41 @@ function setLoop(kind) {
 }
 
 let _coatReady = false;
-let chaseX = null, chaseY = null, chaseVx = 0, chaseVy = 0;
+let chaseX = null, chaseY = null, chaseSpd = 0;
+
+function smoothChaseTarget(dt, x, y, speed, snap) {
+    if (snap || !(dt > 0) || chaseX === null || chaseY === null) {
+        chaseX = x;
+        chaseY = y;
+        chaseSpd = 0;
+        return 0;
+    }
+    const clampedDt = Math.min(dt, 0.05);
+    const dx = x - chaseX;
+    const dy = y - chaseY;
+    const dist = Math.hypot(dx, dy);
+    const rawSpd = dist / clampedDt;
+    if (dist <= 0.75 || (chaseSpd === 0 && rawSpd <= CHASE_DIRECT_SPEED * speed)) {
+        chaseX = x;
+        chaseY = y;
+        chaseSpd = 0;
+        return 0;
+    }
+    const want = Math.min(CHASE_MAX_SPEED * speed, rawSpd);
+    chaseSpd = want > chaseSpd
+        ? chaseSpd + (want - chaseSpd) * (1 - Math.exp(-clampedDt * CHASE_RAMP))
+        : want;
+    const step = chaseSpd * clampedDt;
+    if (step >= dist) {
+        chaseX = x;
+        chaseY = y;
+        chaseSpd = 0;
+        return 0;
+    }
+    chaseX += (dx / dist) * step;
+    chaseY += (dy / dist) * step;
+    return dist - step;
+}
 
 function reset() {
     cat = yarn = null;
@@ -320,7 +335,7 @@ function reset() {
     gripTime = 0;
     lastX = lastY = undefined;
     chaseX = chaseY = null;
-    chaseVx = chaseVy = 0;
+    chaseSpd = 0;
     lastPetPos = lastHotspot = null;
     lastState = '';
     lastMeowActive = false;
@@ -336,7 +351,6 @@ function setConfig(jsonStr) {
     } catch (_) {}
     applyCoat();
     _coatReady = true;
-    applyTuneMode(cfg.smoothChase && !held);
     if (!cfg.vfxYarn) {
         if (cat && held) cat.drop();
         held = grabbed = false;
@@ -428,8 +442,7 @@ function updateFrame(now, rawDt, x, y, width, height, action, dx, dy) {
     if (chaseX === null || chaseY === null) {
         chaseX = x;
         chaseY = y;
-        chaseVx = 0;
-        chaseVy = 0;
+        chaseSpd = 0;
     }
     if (!cat) {
         cat = CatController.create({ x: chaseX, y: chaseY, scale });
@@ -438,48 +451,18 @@ function updateFrame(now, rawDt, x, y, width, height, action, dx, dy) {
     cat.setScale(scale);
     cat.setBounds(width, height);
     if (action) handleActionEvents(action, x, y, now);
-    if (cfg.vfxYarn) {
-        if (action === 'drag' && !held) beginYarn(x, y, width, height, scale);
-        if (action === 'drop' && held) releaseYarn();
-    }
 
-    const useSmooth = Boolean(cfg.smoothChase && !held);
-    applyTuneMode(useSmooth);
-    let distC = 0;
-    if (useSmooth) {
-        const dxC = x - chaseX;
-        const dyC = y - chaseY;
-        distC = Math.hypot(dxC, dyC);
-        const maxSpd = 1150 * speed;
-        const wantSpd = Math.min(maxSpd, distC * 11.0);
-        const wantVx = distC > 0.5 ? (dxC / distC) * wantSpd : 0;
-        const wantVy = distC > 0.5 ? (dyC / distC) * wantSpd : 0;
-        const blend = 1 - Math.exp(-dt / 0.045);
-        chaseVx += (wantVx - chaseVx) * blend;
-        chaseVy += (wantVy - chaseVy) * blend;
-        const stepX = chaseVx * dt;
-        const stepY = chaseVy * dt;
-        if (Math.hypot(stepX, stepY) >= distC || distC < 0.75) {
-            chaseX = x;
-            chaseY = y;
-            chaseVx = 0;
-            chaseVy = 0;
-            distC = 0;
-        } else {
-            chaseX += stepX;
-            chaseY += stepY;
-        }
-    } else {
-        chaseX = x;
-        chaseY = y;
-        chaseVx = 0;
-        chaseVy = 0;
-    }
+    const dragStart = Boolean(cfg.vfxYarn && action === 'drag' && !held);
+    const dropping = Boolean(cfg.vfxYarn && action === 'drop' && held);
+    // Sync immediately to real pointer coordinates when smoothChase is off, dragging, or dropping.
+    const distC = smoothChaseTarget(dt, x, y, speed, !cfg.smoothChase || held || dragStart || dropping);
 
     if (chaseX !== lastX || chaseY !== lastY) {
         cat.pointerMove(chaseX, chaseY, now);
         lastX = chaseX; lastY = chaseY;
     }
+    if (dragStart) beginYarn(x, y, width, height, scale);
+    if (dropping) releaseYarn();
     if (action === 'scroll') cat.scroll(dx || 0, dy || 0, now);
     else if (action === 'left' || action === 'right' || action === 'both') cat.press(action, x, y, now);
     else if (action === 'up' || action === 'down') {
