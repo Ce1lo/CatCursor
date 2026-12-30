@@ -27,7 +27,7 @@ jobs:
           path: dist/PetCursor-Windows-x64.zip
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Build PetCursor (Universal arm64 + x86_64)
